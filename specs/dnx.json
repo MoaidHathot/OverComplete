@@ -1,0 +1,22 @@
+{
+  "name": "dnx",
+  "about": "Run a .NET tool directly from its package",
+  "example": "dnx OverShell -- --demo",
+  "args": [{ "name": "package[@version]", "values": "tools", "choices": [{"name": "OverShell", "about": "Programmable Windows terminal"}] }],
+  "options": {
+    "--": { "about": "Pass subsequent arguments to the tool", "priority": 65 },
+    "--no-http-cache": { "about": "Skip the NuGet HTTP cache", "priority": 50 },
+    "--version": { "about": "Select a package version", "args": [{ "name": "version" }] },
+    "--allow-roll-forward": { "about": "Allow a newer .NET runtime" },
+    "--prerelease": { "about": "Include prerelease packages" },
+    "--configfile": { "about": "Read a specific NuGet configuration", "args": [{ "name": "file", "values": "files" }] },
+    "--source": { "about": "Override package sources", "repeat": true, "args": [{ "name": "source", "values": "folders" }] },
+    "--add-source": { "about": "Add a package source", "repeat": true, "args": [{ "name": "source", "values": "folders" }] },
+    "--ignore-failed-sources": { "about": "Treat unreachable sources as warnings" },
+    "--interactive": { "about": "Allow authentication prompts" },
+    "--yes, -y": { "about": "Accept install prompts (.NET 11+)", "danger": true },
+    "--disable-parallel": { "about": "Restore one project at a time" },
+    "--verbosity, -v": { "about": "Control restore diagnostics", "args": [{ "name": "level", "choices": ["quiet", "minimal", "normal", "detailed", "diagnostic"] }] },
+    "--help, -h": { "about": "Show usage" }
+  }
+}

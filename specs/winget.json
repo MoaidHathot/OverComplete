@@ -1,0 +1,9 @@
+{
+  "name": "winget", "about": "Windows Package Manager",
+  "commands": {
+    "install": { "about": "Install a package", "options": { "--id": { "about": "Match by package identifier", "args": [{ "name": "id" }] }, "--exact, -e": { "about": "Require an exact match" }, "--silent, -h": { "about": "Use silent installation" } } },
+    "list": { "about": "Show installed packages" }, "search": { "about": "Search configured sources" }, "show": { "about": "Inspect a package" },
+    "upgrade": { "about": "Update installed packages", "options": { "--all": { "about": "Update every applicable package" }, "--include-unknown": { "about": "Include unknown versions" } } },
+    "uninstall": { "about": "Remove an installed package", "danger": true }, "source": { "about": "Manage package sources" }, "configure": { "about": "Apply a configuration file" }
+  }
+}

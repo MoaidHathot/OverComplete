@@ -1,0 +1,23 @@
+{
+  "name": "git",
+  "about": "Distributed version control",
+  "commands": {
+    "checkout": { "about": "Switch branches or restore files", "priority": 65, "example": "git checkout -b feature",
+      "args": [{ "name": "ref", "values": ["branches", "remotes", "tags"] }, { "name": "path", "values": "files", "many": true }],
+      "options": { "-b": { "about": "Create and switch to a branch", "args": [{ "name": "new-branch" }] }, "--detach": { "about": "Detach HEAD at a commit" }, "--force, -f": { "about": "Discard local changes", "danger": true } } },
+    "switch": { "about": "Switch to a local branch", "priority": 80, "args": [{ "name": "branch", "values": ["branches", "remotes"] }], "options": { "--create, -c": { "about": "Create a branch", "args": [{ "name": "new-branch" }] }, "--detach": { "about": "Detach HEAD" } } },
+    "status": { "about": "Show working tree changes", "priority": 95, "example": "git status --short --branch", "options": { "--short, -s": { "about": "Use compact output" }, "--branch, -b": { "about": "Include tracking information" }, "--porcelain": { "about": "Stable machine-readable output" } } },
+    "add": { "about": "Stage changes", "priority": 75, "args": [{ "name": "file", "values": "files", "many": true }], "options": { "--all, -A": { "about": "Stage all changes" }, "--patch, -p": { "about": "Choose individual hunks" } } },
+    "commit": { "about": "Record staged changes", "priority": 85, "example": "git commit -m 'Describe the change'", "options": { "--message, -m": { "about": "Use a commit message", "args": [{ "name": "message" }], "repeat": true }, "--amend": { "about": "Replace the last commit", "danger": true }, "--all, -a": { "about": "Stage tracked changes" }, "--signoff, -s": { "about": "Add a Signed-off-by trailer" } } },
+    "branch": { "about": "List or manage branches", "options": { "--all, -a": { "about": "Include remote branches" }, "--delete, -d": { "about": "Delete a merged branch", "danger": true, "args": [{ "name": "branch", "values": "branches" }] } } },
+    "diff": { "about": "Compare changes", "args": [{ "name": "path", "values": ["files", "branches"] }], "options": { "--stat": { "about": "Show a summary by file" }, "--staged": { "about": "Compare the index to HEAD" } } },
+    "log": { "about": "Browse commit history", "options": { "--oneline": { "about": "One line per commit" }, "--graph": { "about": "Draw the branch graph" }, "--all": { "about": "Start from every ref" } } },
+    "merge": { "about": "Join histories", "args": [{ "name": "branch", "values": "branches" }] },
+    "rebase": { "about": "Replay commits on a new base", "args": [{ "name": "branch", "values": "branches" }] },
+    "restore": { "about": "Restore working tree files", "args": [{ "name": "file", "values": "files", "many": true }] },
+    "cherry-pick": { "about": "Apply an existing commit" }, "check-ignore": { "about": "Explain ignore rules" }, "cherry": { "about": "Find changes missing upstream" },
+    "clone": { "about": "Copy an existing repository" }, "init": { "about": "Initialize a repository" }, "fetch": { "about": "Update remote references" },
+    "pull": { "about": "Fetch and integrate upstream changes" }, "push": { "about": "Publish local commits" }, "stash": { "about": "Store or restore local changes" }, "tag": { "about": "List or manage release tags" }
+  },
+  "options": { "-C": { "about": "Run in a directory", "args": [{ "name": "folder", "values": "folders" }] }, "--version": { "about": "Show Git version" }, "--help, -h": { "about": "Show command help", "inherited": true } }
+}

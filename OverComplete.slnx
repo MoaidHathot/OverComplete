@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/OverComplete/OverComplete.csproj" />
+  <Project Path="tests/OverComplete.Tests/OverComplete.Tests.csproj" />
+</Solution>

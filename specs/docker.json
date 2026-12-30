@@ -1,0 +1,11 @@
+{
+  "name": "docker", "about": "Manage containers and images",
+  "commands": {
+    "logs": { "about": "Inspect container output", "args": [{ "name": "container", "values": "containers" }], "options": { "--follow, -f": { "about": "Stream log output" }, "--tail": { "about": "Number of lines to show", "args": [{ "name": "lines" }] } } },
+    "exec": { "about": "Run a command in a container", "args": [{ "name": "container", "values": "containers" }] },
+    "stop": { "about": "Stop a running container", "args": [{ "name": "container", "values": "containers", "many": true }] },
+    "ps": { "about": "List containers", "options": { "--all, -a": { "about": "Include stopped containers" } } },
+    "compose": { "about": "Manage a multi-container application", "commands": { "up": { "about": "Start services" }, "down": { "about": "Stop services" }, "build": { "about": "Build images" }, "logs": { "about": "Inspect service output" } } },
+    "run": { "about": "Start a new container" }, "build": { "about": "Build an image" }, "images": { "about": "List images" }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "OverShell",
+  "about": "Programmable Windows terminal and local multiplexer",
+  "example": "dnx OverShell -- --instance main",
+  "commands": {
+    "mode": { "about": "Launch a workspace mode", "args": [{ "name": "mode", "choices": ["review"] }] },
+    "mcp": { "about": "Start the MCP server on standard input and output" },
+    "version": { "about": "Show the installed version" },
+    "integrations": { "about": "Manage shell and agent integrations", "commands": {
+      "status": { "about": "Inspect installed integrations" },
+      "install": { "about": "Install an integration", "args": [{ "name": "integration", "choices": ["shell", "opencode", "copilot", "claude", "codex", "all"] }] },
+      "uninstall": { "about": "Remove an integration", "danger": true }
+    }},
+    "wait": { "about": "Wait for an integrated prompt or a run" },
+    "run": { "about": "Request command execution in a terminal" }
+  },
+  "options": {
+    "--instance": { "about": "Open or reconnect a named workspace", "args": [{ "name": "name", "values": "instances", "choices": [{"name":"main","about":"Default workspace"}] }], "priority": 80, "inherited": true },
+    "--instances": { "about": "List workspaces, tab IDs and process IDs" },
+    "--upgrade": { "about": "Replace the UI while keeping the live session", "example": "dnx OverShell -- --upgrade --instance main", "priority": 90 },
+    "--upgrade-all": { "about": "Upgrade all attached interfaces" },
+    "--upgrade-host": { "about": "Review restarting the session host", "danger": true },
+    "--disconnect": { "about": "Close the UI and keep the terminals running" },
+    "--demo": { "about": "Try the local checkout demo", "priority": 65 },
+    "--open-directory": { "about": "Open a directory in a new tab", "args": [{ "name": "path", "values": "folders" }] },
+    "--host": { "about": "Select an independent host pool", "args": [{ "name": "pool" }], "inherited": true },
+    "--saved": { "about": "Open saved work" },
+    "--isolated": { "about": "Seed private settings on first use" },
+    "--safe-ui": { "about": "Use system fonts and software chrome" },
+    "--help": { "about": "Show available commands" }
+  }
+}

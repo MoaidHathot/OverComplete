@@ -1,0 +1,9 @@
+{
+  "name": "npm", "about": "Manage JavaScript dependencies and scripts",
+  "commands": {
+    "run, run-script": { "about": "Run a script from package.json", "priority": 90, "args": [{ "name": "script", "values": "scripts" }] },
+    "install, i": { "about": "Install dependencies", "options": { "--save-dev, -D": { "about": "Add a development dependency" }, "--global, -g": { "about": "Install globally" } } },
+    "uninstall, remove": { "about": "Remove a dependency", "args": [{ "name": "package", "values": "dependencies", "many": true }] },
+    "test": { "about": "Run the test script" }, "start": { "about": "Run the start script" }, "ci": { "about": "Install from the lockfile" }, "init": { "about": "Create a package manifest" }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "name": "dotnet",
+  "about": "Develop, build and run .NET applications",
+  "commands": {
+    "dnx": { "about": "Run a packaged tool", "example": "dotnet dnx OverShell -- --demo" },
+    "tool": { "about": "Manage .NET tools", "commands": {
+      "exec, execute": { "about": "Run a tool from NuGet" },
+      "list": { "about": "List installed tools" },
+      "install": { "about": "Install a .NET tool", "args": [{ "name": "package", "values": "tools" }] },
+      "restore": { "about": "Restore manifest tools" },
+      "update": { "about": "Update a tool", "args": [{ "name": "package", "values": "tools" }] }
+    }},
+    "build": { "about": "Build a project or solution", "priority": 75, "example": "dotnet build -c Release", "args": [{ "name": "project", "values": "projects" }], "options": {
+      "--configuration, -c": { "about": "Set the build configuration", "args": [{ "name": "configuration", "choices": ["Debug", "Release"] }] },
+      "--framework, -f": { "about": "Select target framework", "args": [{ "name": "framework" }] },
+      "--no-restore": { "about": "Skip restoring dependencies" },
+      "--no-incremental": { "about": "Force a clean rebuild" },
+      "--output, -o": { "about": "Set the output directory", "args": [{ "name": "folder", "values": "folders" }] }
+    }},
+    "run": { "about": "Run a project", "priority": 60, "options": {
+      "--project": { "about": "Select a project", "args": [{ "name": "project", "values": "projects" }] },
+      "--no-build": { "about": "Use an existing build" },
+      "--configuration, -c": { "about": "Build configuration", "args": [{ "name": "configuration", "choices": ["Debug", "Release"] }] }
+    }},
+    "test": { "about": "Run tests", "priority": 70, "args": [{ "name": "project", "values": "projects" }], "options": {
+      "--filter": { "about": "Run tests matching an expression", "args": [{ "name": "expression" }] },
+      "--no-build": { "about": "Skip compilation" }
+    }},
+    "package": { "about": "Manage dependencies", "commands": { "add": { "about": "Add a package reference", "args": [{ "name": "package", "values": "packages" }] } } },
+    "new": { "about": "Create a project from a template" },
+    "restore": { "about": "Restore NuGet dependencies", "args": [{ "name": "project", "values": "projects" }] },
+    "publish": { "about": "Prepare a project for deployment" },
+    "pack": { "about": "Create a NuGet package" },
+    "clean": { "about": "Remove build outputs" },
+    "sln": { "about": "Manage solutions" },
+    "format": { "about": "Apply formatting rules" }
+  },
+  "options": { "--info": { "about": "Inspect the SDK and runtime" }, "--version": { "about": "Show SDK version" }, "--help, -h": { "about": "Show usage", "inherited": true } }
+}

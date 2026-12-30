@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <!-- At runtime PowerShell supplies its own System.Management.Automation. -->
+    <PackageReference Include="System.Management.Automation" Version="7.4.22" />
+    <PackageReference Include="StbImageSharp" Version="2.30.16" GeneratePathProperty="true" />
+    <InternalsVisibleTo Include="OverComplete.Tests" />
+    <EmbeddedResource Include="Menu/themes.json" LogicalName="OverComplete.themes.json" />
+  </ItemGroup>
+  <Target Name="CopyImageDecoder" AfterTargets="Build">
+    <Copy SourceFiles="$(PkgStbImageSharp)/lib/net8.0/StbImageSharp.dll" DestinationFolder="$(TargetDir)" />
+  </Target>
+</Project>
