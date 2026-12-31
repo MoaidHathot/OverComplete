@@ -54,8 +54,11 @@ The four original scenes are rendered from each palette: Skyline, Peaks, Orbit a
 Import-OverCompleteTheme ./my-theme.json -Apply
 Import-OverCompleteTheme ./settings.json -Scheme 'One Half Dark' -Apply
 Import-OverCompleteTheme ./terminal-scheme.json
+Export-OverCompleteTheme ./MyPalette.json -Name 'Miami Vice'
 Get-OverCompleteStatus | Format-List Theme*,Style,Icons,Density,Media
 ```
+
+Export writes a self-contained JSON theme, resolving inheritance. Its new name defaults to the filename without the extension. Share it with a friend who can run `Import-OverCompleteTheme ./MyPalette.json -Apply`.
 
 Import accepts a single Windows Terminal color scheme or a `settings.json` file with a named entry under `schemes`. Only palette colors and the name are copied from Terminal settings. For custom themes, start with a built-in and override the fields you want:
 

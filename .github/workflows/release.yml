@@ -1,0 +1,81 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency: release-${{ github.ref }}
+jobs:
+  verify:
+    uses: ./.github/workflows/checks.yml
+  release:
+    needs: verify
+    if: github.repository == 'MoaidHathot/OverComplete'
+    runs-on: windows-latest
+    environment: release
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      attestations: write
+      id-token: write
+    env:
+      SIGN: ${{ vars.OVERCOMPLETE_SIGN == 'true' }}
+      GALLERY: ${{ vars.OVERCOMPLETE_GALLERY == 'true' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Prepare binaries
+        run: |
+          if ($env:GITHUB_REF_NAME -notmatch '^v\d+\.\d+\.\d+(-[a-zA-Z0-9]+)?$') { throw 'Invalid version' }
+          if ($env:SIGN -ne 'true' -and ($env:GITHUB_REF_NAME -notmatch '-' -or $env:GALLERY -eq 'true')) { throw 'Stable releases and Gallery publication require signing.' }
+          $hostDir = ./tools/host-api.ps1
+          ./build.ps1 -OverShellDir $hostDir
+          $files = Get-ChildItem artifacts/OverComplete,artifacts/OverComplete.OverShell -File -Recurse -Include *.dll,*.ps1,*.psm1,*.psd1
+          $paths = $files | ForEach-Object { [IO.Path]::GetRelativePath("$PWD/artifacts", $_.FullName) }
+          [IO.File]::WriteAllText("$PWD/artifacts/sign.txt", ($paths -join "`n") + "`n")
+      - if: env.SIGN == 'true'
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - if: env.SIGN == 'true'
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
+        with:
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_SIGNING_PROFILE }}
+          files-catalog: ${{ github.workspace }}\artifacts\sign.txt
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - name: Package and verify the release
+        run: |
+          ./tools/package.ps1 -IncludeExtension -RequireSignature:($env:SIGN -eq 'true')
+          ./tests/package.ps1
+      - name: Attest the release packages
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: artifacts/release/*
+      - name: Publish on GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $assets = (Get-ChildItem ./artifacts/release -File).FullName
+          $flags = if ($env:GITHUB_REF_NAME.Contains('-')) { @('--prerelease') } else { @('--latest') }
+          $status = if ($env:SIGN -eq 'true') { 'Authenticode signed.' } else { 'Preview binaries have GitHub build provenance and checksums; Authenticode signing is not configured.' }
+          $notes = "$(Get-Content docs/release.md -Raw)`n`n$status"
+          gh release create $env:GITHUB_REF_NAME --verify-tag --title "OverComplete $env:GITHUB_REF_NAME" --notes $notes @flags @assets
+      - name: Publish signed module to the PowerShell Gallery
+        if: env.GALLERY == 'true' && env.SIGN == 'true'
+        env:
+          PS_API_KEY: ${{ secrets.PSGALLERY_API_KEY }}
+        run: |
+          if (!$env:PS_API_KEY) { throw 'Gallery publication requires PSGALLERY_API_KEY.' }
+          Publish-PSResource -Repository PSGallery -NupkgPath (Get-Item ./artifacts/release/*.nupkg).FullName -ApiKey $env:PS_API_KEY -ErrorAction Stop

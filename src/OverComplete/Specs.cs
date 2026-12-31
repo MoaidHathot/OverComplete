@@ -52,6 +52,50 @@ public sealed class Catalog
 {
     private readonly Dictionary<string, Spec> _tools = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _errors = [];
+    private readonly Dictionary<string, Catalog> _projects = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    public string[] Projects => _projects.Keys.ToArray();
+
+    internal Catalog ForDirectory(string directory)
+    {
+        if (_projects.Count == 0 || !Path.IsPathFullyQualified(directory)) return this;
+        string? current = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+        while (current != null)
+        {
+            if (_projects.TryGetValue(current, out var catalog)) return catalog;
+            current = Path.GetDirectoryName(current);
+        }
+        return this;
+    }
+
+    // Load approved snapshots only. No traversal or code evaluation in the
+    // checkout, including on directory changes and on prediction threads.
+    public void LoadProjects(string directory)
+    {
+        if (!Directory.Exists(directory)) return;
+        foreach (var file in Directory.EnumerateFiles(directory, "*.json"))
+        {
+            try
+            {
+                if (new FileInfo(file).Length > 16 * 1024 * 1024) throw new InvalidDataException("Project snapshot is too large.");
+                using var doc = JsonDocument.Parse(File.ReadAllText(file));
+                var root = doc.RootElement.GetProperty("Root").GetString()!;
+                if (!Path.IsPathFullyQualified(root)) throw new InvalidDataException("Invalid project path");
+                var local = new Catalog();
+                foreach (var pair in _tools) local._tools.Add(pair.Key, pair.Value);
+                foreach (var spec in doc.RootElement.GetProperty("Specs").EnumerateArray())
+                {
+                    using var json = JsonDocument.Parse(spec.GetString()!, new() { MaxDepth = 40 });
+                    var name = Text(json.RootElement, "name");
+                    if (!ValidName(name)) throw new InvalidDataException("Invalid project tool");
+                    var parsed = Parse(json.RootElement, [name], directory);
+                    local._tools[name] = local.Find(name)?.Overlay(parsed) ?? parsed;
+                }
+                _projects[Path.TrimEndingDirectorySeparator(Path.GetFullPath(root))] = local;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or ArgumentException or KeyNotFoundException or InvalidOperationException)
+            { _errors.Add($"{Path.GetFileName(file)}: {ex.Message}"); }
+        }
+    }
     public IReadOnlyList<string> Errors => _errors;
     public string[] Names => _tools.Keys.Order(StringComparer.OrdinalIgnoreCase).ToArray();
     internal IEnumerable<Spec> Tools => _tools.Values;

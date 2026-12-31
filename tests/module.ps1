@@ -30,6 +30,10 @@ try {
     [IO.File]::WriteAllText($base, '{"name":"My theme","extends":"Aurora","art":"Orbit"}')
     $null = Import-OverCompleteTheme $base -Apply
     Check ((Get-OverCompleteStatus).Theme -eq 'My theme') 'Imported theme not applied'
+    $portable = Export-OverCompleteTheme (Join-Path $root 'Portable.json')
+    Check (!(Get-Content $portable.FullName -Raw).Contains('extends')) 'Exported theme still depends on its parent'
+    $shared = Import-OverCompleteTheme $portable.FullName
+    Check ($shared.Art -eq 'Orbit' -and $shared.Name -eq 'Portable') 'Portable theme did not round trip'
     foreach ($line in 'Enable-OverComplete -Theme My','Set-OverCompleteTheme My','Show-OverCompleteTheme -Name My') {
         $matches = (TabExpansion2 $line $line.Length).CompletionMatches
         Check ($matches.CompletionText -contains "'My theme'") "Theme name completion failed: $line"
@@ -55,10 +59,44 @@ try {
     Check ((Get-OverCompletion 'mystery ch').Description -eq 'Inspect') 'Local import failed'
     $generated = New-OverCompleteSpec dotnet
     Check ($generated.Length -gt 100 -and (Get-OverCompletion 'dotnet build -c R').InsertText -eq 'Release') 'Overlay lost shipped values'
+    $coverage = @(Initialize-OverComplete -NoHistory -Offline -List -Command git,dotnet)
+    Check ($coverage.Count -eq 2 -and $coverage.Action -notcontains 'Generate') 'Local detection or receipt failed'
+    Add-Content -LiteralPath $generated.FullName -Value ' '
+    Check ((Find-OverCompleteTool dotnet -Offline -NoHistory).Modified) 'A local edit was not protected'
+    Set-OverCompleteOption -NativePopup $false -SessionOnly
+    Set-OverCompleteOption -Aliases @{gco='git checkout'; gd='git'} -Manual npm -Disabled docker -Delay 35
+    Check (!(Get-OverCompleteOption).NativePopup) 'Temporary preference lost'
+    Check ((Find-OverCompleteTool -IndexOnly -Prefix 'kube') -contains 'kubectl') 'Missing registry completion'
+    Check ((Get-OverCompletion 'gd sta')[0].InsertText -eq 'status') 'Alias was not expanded'
+    Check (!(Get-OverCompletion 'docker ')) 'Disabled command returned suggestions'
+    Register-OverCompleteProvider -Command visit -Provider { param($c) @{ Value='New York'; Description=$c.Command }; "Never`ninsert" }
+    $places = @(Get-OverCompletion 'visit N')
+    Check ($places.Count -eq 1 -and $places[0].InsertText -eq "'New York'" -and $places[0].Description -eq 'visit') 'Script provider escaping or context failed'
+    Unregister-OverCompleteProvider visit
+    Check (!(Get-OverCompletion 'visit N')) 'A removed provider still supplied results'
+    $example = "$PSScriptRoot/../examples/bin/Release/net8.0/Provider.dll"
+    if (Test-Path -LiteralPath $example) {
+        Add-Type -Path $example
+        Register-OverCompleteProvider visit ([RegionProvider]::new())
+        Check ((Get-OverCompletion 'visit --region w').InsertText -eq 'west') 'Compiled provider failed'
+    }
+    $project = $root.CreateSubdirectory('repo')
+    $sub = $project.CreateSubdirectory('src')
+    $local = Join-Path ($project.CreateSubdirectory('.overcomplete/specs')) 'local.json'
+    [IO.File]::WriteAllText($local, '{"name":"work","commands":{"safe":{}}}')
+    Check (!(Get-OverCompletion 'work ' -Directory $sub.FullName)) 'Untrusted project spec loaded'
+    Grant-OverCompleteProject $project.FullName
+    [IO.File]::WriteAllText($local, '{"name":"work","commands":{"changed":{}}}')
+    Update-OverCompleteCatalog
+    Check ((Get-OverCompletion 'work ' -Directory $sub.FullName).InsertText -eq 'safe') 'A modified checkout replaced its trusted snapshot'
+    Check (!(Get-OverCompletion 'work ' -Directory $root.FullName)) 'Project spec escaped its directory'
+    Revoke-OverCompleteProject $project.FullName
+    Check (!(Get-OverCompletion 'work ' -Directory $sub.FullName)) 'Revoked project remained active'
     Remove-Module OverComplete
     Check (!(Binding F7) -and !(Binding Spacebar) -and (Binding 'Ctrl+Spacebar') -eq $prior) 'Unload leaked bindings'
     Import-Module (Join-Path $PSScriptRoot '../artifacts/OverComplete/OverComplete.psd1')
     $savedStyle = Get-OverCompleteStatus
+    Check ($savedStyle.Options.NativePopup -and $savedStyle.Options.Delay -eq 35) 'Temporary preference persisted with an unrelated change'
     Check ($savedStyle.Theme -eq 'My theme' -and $savedStyle.Style -eq 'Neon' -and $savedStyle.Icons -eq 'Minimal') 'Saved appearance did not survive re-import'
     'PASS: module lifecycle, custom shortcuts, generation, catalog overlay, import and cleanup'
 } finally {

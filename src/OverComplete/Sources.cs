@@ -31,11 +31,13 @@ internal sealed class Sources(bool carapace, string? packagesPath = null) : IDis
         lock (_cache) _cache.Clear();
     }
 
-    public IReadOnlyList<Candidate> Get(ValueRequest request, bool interactive, List<Task>? pending = null)
+    public IReadOnlyList<Candidate> Get(ValueRequest request, bool interactive, List<Task>? pending = null, bool connected = false, bool native = false)
     {
         string provider = request.Provider;
+        if (provider == "instances" && native) provider = "host-instances";
+        if (provider == "tabs" && (!native || request.Arguments.Contains("--instance") || request.Arguments.Contains("--host"))) return [];
         bool external = provider == "external";
-        if (external && (!interactive || !carapace || !Catalog.ValidName(request.Tool))) return [];
+        if (external && (!interactive || !(carapace || connected) || !Catalog.ValidName(request.Tool))) return [];
         if (provider == "containers" && !interactive) return [];
         if (provider == "tools" && request.Prefix.Contains('@')) provider = "versions";
         var context = provider switch
@@ -96,6 +98,15 @@ internal sealed class Sources(bool carapace, string? packagesPath = null) : IDis
                         var names = await Run("git", dir, ["--no-optional-locks", "for-each-ref", "--count=1500", "--sort=-committerdate",
                             "--format=%(refname:lstrip=2)%00%(objectname:short)%00%(authordate:relative)%00%(authorname)%00%(subject)%00%(HEAD)", refs], token);
                         return References(names, key.Provider);
+                    case "tabs":
+                        var tabs = await Menu.NativePopup.Inventory(true, token);
+                        return tabs?.Select(tab => new Candidate(tab.Name, tab.Label ?? "Terminal", CompletionKind.Instance,
+                            Priority: 70, Tag: tab.Connected ? "prompt" : "tab")).ToArray() ?? [];
+                    case "host-instances":
+                        if (await Menu.NativePopup.Inventory(false, token) is { } spaces)
+                            return spaces.Select(space => new Candidate(space.Name, space.Connected ? "Connected" : "Disconnected", CompletionKind.Instance,
+                                Priority: 60, Tag: $"{space.Tabs} tabs", Detail: $"{space.Tabs} tabs")).ToArray();
+                        goto case "instances";
                     case "instances": return Instances(await Run("overshell", dir, ["--instances"], token));
                     case "containers":
                         var containers = await Run("docker", dir, ["ps", "--format", "{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}"], token);

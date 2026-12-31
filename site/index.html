@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b0d17" />
+    <meta
+      name="description"
+      content="OverComplete brings contextual command menus, local project values and 24 themes to PowerShell 7."
+    />
+    <title>OverComplete — autocomplete for PowerShell</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="themes.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <header class="wrap">
+      <a class="brand" href="#top"><span>❯</span> OverComplete</a>
+      <nav>
+        <a href="#start">Install</a><a href="#themes">Themes</a
+        ><a href="#guide">Guide</a
+        ><a href="https://github.com/MoaidHathot/OverComplete">GitHub ↗</a>
+      </nav>
+    </header>
+    <main id="top">
+      <section class="hero wrap">
+        <div class="intro">
+          <div class="eyebrow">
+            <i></i> POWERSHELL 7.4+ &nbsp; / &nbsp; PUBLIC PREVIEW
+          </div>
+          <h1>
+            Autocomplete<br />
+            <em>in full color.</em>
+          </h1>
+          <p>
+            Find the right flag, branch or package while you type. Get
+            suggestions from the tools and files in your project.
+          </p>
+          <div class="actions">
+            <a class="cta" href="#start">Get OverComplete <span>↓</span></a
+            ><a href="#demo">▶ &nbsp;Watch it work</a>
+          </div>
+        </div>
+        <div class="terminal">
+          <div class="bar">
+            <span class="mark">❯_</span> PowerShell <span class="spacer"></span
+            ><span>Afterparty · Luxe</span>
+          </div>
+          <div class="prompt">
+            <span>~/project</span> <b>❯</b> git switch <i></i>
+          </div>
+          <a href="media/afterparty.webp"
+            ><img
+              src="media/afterparty.webp"
+              width="1284"
+              height="426"
+              alt="Git branch list with last commit, author, and a pixel skyline in OverComplete's Afterparty theme"
+          /></a>
+        </div>
+      </section>
+      <section class="wrap features">
+        <article>
+          <span>01 &nbsp; / &nbsp; DISCOVERY</span>
+          <h3>Pick your tools</h3>
+          <p>
+            Review tools on PATH. Get a Figxit definition or generate a spec
+            from an installed CLI's help.
+          </p>
+        </article>
+        <article>
+          <span>02 &nbsp; / &nbsp; CONTEXT</span>
+          <h3>Use real project values</h3>
+          <p>
+            Switch Git branches, choose npm scripts, or pass arguments through a
+            wrapper like <code>dnx</code>.
+          </p>
+        </article>
+        <article>
+          <span>03 &nbsp; / &nbsp; CONTROL</span>
+          <h3>Take a break with F7</h3>
+          <p>
+            Pause prediction and restore the previous editor bindings. Only the
+            resume shortcut stays registered.
+          </p>
+        </article>
+      </section>
+      <section id="start" class="wrap split">
+        <div>
+          <div class="eyebrow">GET STARTED</div>
+          <h2>One module.<br />Any project.</h2>
+          <p>
+            Download and extract the preview ZIP. Open a fresh PowerShell
+            session in the folder containing <code>OverComplete</code>.
+          </p>
+          <a
+            class="cta"
+            href="https://github.com/MoaidHathot/OverComplete/releases/download/v1.0.0-preview1/OverComplete-1.0.0-preview1.zip"
+            >Download module ZIP ↓</a
+          >
+          <p class="small">
+            v1.0.0-preview1 &nbsp; · &nbsp;
+            <a
+              href="https://github.com/MoaidHathot/OverComplete/releases/tag/v1.0.0-preview1"
+              >All packages &amp; checksums ↗</a
+            >
+          </p>
+        </div>
+        <div>
+          <div class="codebox">
+            <div class="bar">
+              PowerShell <button data-copy="install">Copy</button>
+            </div>
+            <pre id="install">
+Import-Module ./OverComplete/OverComplete.psd1
+Initialize-OverComplete</pre
+            >
+          </div>
+          <p class="small">
+            Space selects a tool, Enter applies your choices. Generate runs that
+            tool's help command. No profile edit is required.
+          </p>
+          <p class="small">
+            Already using OverShell?
+            <a
+              href="https://github.com/MoaidHathot/OverComplete/blob/main/docs/overshell.md"
+              >Add the optional native popup →</a
+            >
+          </p>
+        </div>
+      </section>
+      <section id="demo" class="wrap">
+        <div class="eyebrow">FROM A REAL POWERSHELL SESSION</div>
+        <h2>From the prompt to the next argument.</h2>
+        <div class="videos">
+          <figure>
+            <video
+              controls
+              playsinline
+              muted
+              preload="metadata"
+              aria-label="Typing git and dnx commands, browsing the menu and inserting a suggestion"
+              src="media/typing.mp4"
+            ></video>
+            <figcaption>
+              Filter and accept a suggestion. Tab inserts; you still choose when
+              to run.
+            </figcaption>
+          </figure>
+          <figure>
+            <video
+              controls
+              playsinline
+              muted
+              preload="metadata"
+              aria-label="Changing palettes and styles in the interactive Theme Studio"
+              src="media/studio.mp4"
+            ></video>
+            <figcaption>
+              Try palettes live. Enter keeps your choice; Esc restores the
+              original.
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+      <section id="themes" class="wrap">
+        <div class="eyebrow">THEME STUDIO</div>
+        <h2>24 palettes. Pick yours.</h2>
+        <div class="gallery">
+          <div id="choices" role="group" aria-label="Choose a theme"></div>
+          <div class="showcase">
+            <div class="bar">
+              <strong id="theme">Afterparty</strong
+              ><label
+                ><input type="checkbox" checked id="sixel" /> Sixel
+                preview</label
+              >
+            </div>
+            <a id="zoom" href="media/afterparty.webp"
+              ><img
+                id="preview"
+                src="media/afterparty.webp"
+                width="1284"
+                height="426"
+                alt="Afterparty theme preview"
+            /></a>
+            <div class="bar">
+              <code id="command">Set-OverCompleteTheme 'Afterparty'</code
+              ><button data-copy="command">Copy</button>
+            </div>
+            <p class="small">
+              Uses the real preview renderer with example data. Run
+              <code>Show-OverCompleteTheme</code> for layout, icon and density
+              controls. For high-resolution art use
+              <code>Enable-OverComplete -Sixel</code> in a compatible terminal.
+            </p>
+          </div>
+        </div>
+      </section>
+      <section class="wrap split" id="native">
+        <div>
+          <div class="eyebrow">OPTIONAL &nbsp; / &nbsp; OVERSHELL 0.18</div>
+          <h2>Point, click,<br />keep typing.</h2>
+          <p>
+            A floating menu follows the caret. Use the wheel to browse or click
+            a suggestion to insert it. Keyboard focus stays on your command.
+          </p>
+          <a
+            class="cta"
+            href="https://github.com/MoaidHathot/OverComplete/blob/main/docs/overshell.md"
+            >Install the extension ↗</a
+          >
+        </div>
+        <img
+          src="media/native.png"
+          width="724"
+          height="236"
+          alt="The native OverShell popup, with vector icons and command details"
+        />
+      </section>
+      <section class="wrap" id="guide">
+        <div class="eyebrow">USER GUIDE</div>
+        <h2>Make the shell yours.</h2>
+        <details open>
+          <summary>Which commands can I complete?</summary>
+          <p>
+            Start with <code>git ch</code>, <code>npm run </code> or
+            <code>dnx OverShell -- --up</code>. Space, a dash or @ opens
+            suggestions for recognized tools. Press Ctrl+Space for an explicit
+            request, including registered PowerShell completers.
+          </p>
+        </details>
+        <details>
+          <summary>How do I add more tools?</summary>
+          <p>
+            <code>Initialize-OverComplete -List</code> previews coverage.
+            <code>New-OverCompleteSpec gh -Depth 1</code> parses help.
+            <code>Import-OverCompleteSpec -Figxit gh</code> downloads a
+            data-only definition. Review updates with
+            <code>Update-OverCompleteSpec -List</code>.
+          </p>
+        </details>
+        <details>
+          <summary>Can I adjust when the menu opens?</summary>
+          <p>
+            <code
+              >Set-OverCompleteOption -Delay 90 -Manual docker -Disabled
+              ssh</code
+            >
+            sets a delay in milliseconds, limits Docker to explicit completion
+            and disables suggestions for ssh. F7 pauses the module;
+            <code>Disable-OverComplete -Unbind</code> also removes the resume
+            key.
+          </p>
+        </details>
+        <details>
+          <summary>Where do I create a provider?</summary>
+          <p>
+            Register a PowerShell script block or a compiled .NET provider. See
+            the
+            <a
+              href="https://github.com/MoaidHathot/OverComplete/blob/main/docs/providers.md"
+              >provider SDK and project guide ↗</a
+            >.
+          </p>
+        </details>
+        <details>
+          <summary>How do I update or uninstall?</summary>
+          <p>
+            Close sessions using the old binary, replace the extracted folder,
+            then reopen PowerShell. To uninstall, remove the import from your
+            profile if you added one, then delete the module folder. Your specs
+            and themes live separately.
+          </p>
+        </details>
+      </section>
+    </main>
+    <footer class="wrap">
+      <strong>❯ OverComplete</strong
+      ><span>MIT &nbsp; · &nbsp; Moaid Hathot</span
+      ><a href="https://github.com/MoaidHathot/OverComplete/issues"
+        >Give feedback ↗</a
+      >
+    </footer>
+    <div aria-live="polite" id="feedback"></div>
+  </body>
+</html>

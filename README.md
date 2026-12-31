@@ -4,21 +4,23 @@
 
 ![Afterparty: Git branch completions beside a neon skyline and commit details](docs/afterparty.png)
 
-**[Explore all 24 themes](docs/collection.webp)** · [Theme Studio and customization](docs/appearance.md) · [Teach it a CLI](docs/specs.md)
+**[Download preview](https://github.com/MoaidHathot/OverComplete/releases/tag/v1.0.0-preview1)** · [Watch it work](https://moaidhathot.github.io/OverComplete/#demo) · [Try the theme gallery](https://moaidhathot.github.io/OverComplete/#themes) · [Setup and providers](docs/providers.md) · [OverShell extension](docs/overshell.md)
 
 OverComplete is a PowerShell module with a .NET engine. It draws directly in the terminal with VT colors and Unicode. There is no background service, account, or required terminal extension. Tested on Windows with PowerShell 7.6 and interactive PSReadLine 2.2.0 and 2.4.5 via ConPTY.
 
 ## Try it
 
-Use **PowerShell 7.4+** (`pwsh`), PSReadLine 2.2+ and a true-color terminal such as Windows Terminal or OverShell. From the source checkout, build once with the .NET 8 SDK or later:
+Use **PowerShell 7.4+** (`pwsh`), PSReadLine 2.2+ and a true-color terminal such as Windows Terminal or OverShell. Extract the [module ZIP](https://github.com/MoaidHathot/OverComplete/releases/download/v1.0.0-preview1/OverComplete-1.0.0-preview1.zip). In a fresh PowerShell session, from the directory containing the extracted `OverComplete` folder:
 
 ```powershell
-./build.ps1
-Import-Module ./artifacts/OverComplete/OverComplete.psd1
+Import-Module ./OverComplete/OverComplete.psd1
+Initialize-OverComplete
 Show-OverCompleteTheme
 ```
 
-For the prebuilt ZIP, extract the `OverComplete` folder and import `OverComplete/OverComplete.psd1` from there. No SDK is needed for the ZIP. To load on every startup, put the `Import-Module` line with an **absolute path** at the end of `$PROFILE`, after configuring PSReadLine.
+Setup is optional. It matches installed tools to a pinned index of over 900 Figxit definitions, bundled providers and local Carapace completions. Type to filter, Space to select, Enter to configure. Only select **Generate** for tools whose help command you trust. `Initialize-OverComplete -List -NoHistory` inspects coverage without changing anything.
+
+No SDK is needed for the ZIP. For a source checkout, run `./build.ps1` and import `./artifacts/OverComplete/OverComplete.psd1`. To load on every startup, put just the `Import-Module` line with an **absolute path** at the end of `$PROFILE`, after configuring PSReadLine. For an update, close sessions using the old binary and replace the extracted folder. To uninstall, remove the import and delete that folder.
 
 Try these at the prompt. The space at the end matters:
 
@@ -30,10 +32,18 @@ Try these at the prompt. The space at the end matters:
 | `dotnet build -c ` | Configuration values |
 | `dotnet run --project ` | Solutions and projects below the working directory |
 | `dnx ` or `dnx OverShell@` | Tools from a local manifest and NuGet cache, or cached versions |
-| `dnx OverShell -- --instance ` | `main` and live workspace names when `overshell` is on PATH |
+| `dnx OverShell -- --instance ` | `main` and live workspace names from the extension or the local CLI |
+| `overshell wait ` | Other accessible terminals in this workspace, with the extension |
+| `npm exec -- git sw` | Git's own suggestions through nested commands |
 | `Get-ChildItem -Fil` then **Ctrl+Space** | PowerShell's native parameter completions |
 
 ![OverComplete showing upgrade options after the DNX separator](docs/menu.png)
+
+## A native popup in OverShell
+
+![A WPF popup captured from a running OverShell 0.18 instance](docs/native.png)
+
+The [optional OverShell extension](docs/overshell.md) adds a floating, mouse-enabled popup beside the caret. Click to insert, scroll to browse, and keep typing in the terminal. Install it separately with the extension ZIP's `Install.ps1`. The PowerShell module automatically uses the terminal renderer when the extension is unavailable.
 
 ## Controls
 
@@ -52,6 +62,8 @@ Space, `-` and `@` open the menu for recognized commands. Outside the menu, Tab 
 
 ```powershell
 Get-OverCompleteStatus             # active keys, predictor, specs and diagnostics
+Set-OverCompleteOption -Delay 80 -Manual docker -Disabled ssh
+Get-OverCompleteOption             # persisted behavior and completion aliases
 Disable-OverComplete               # same as pausing with F7
 Disable-OverComplete -Unbind       # remove even the resume key
 Enable-OverComplete                # resume
@@ -105,21 +117,26 @@ Import-OverCompleteSpec ./mytool.json         # local data-only spec
 Enable-OverComplete -Carapace                 # optional fallback on explicit requests
 ```
 
-Seven curated starter definitions ship in [specs](specs). Generated or imported files overlay those definitions and reload immediately. See the [spec guide](docs/specs.md) for editing, artwork and providers.
+Seven curated starter definitions ship in [specs](specs). Generated or imported files overlay those definitions and reload immediately. `Update-OverCompleteSpec -List` shows refresh candidates. Read the [spec guide](docs/specs.md) and [provider SDK](docs/providers.md) to add PowerShell, compiled .NET, or project-specific completions.
 
 ## Behavior and compatibility
 
-- OverComplete uses the PowerShell parser, PSReadLine's editor and a bounded session cache. Accepted items get a ranking boost for that command and directory. Pause clears the cache and ranking. Package discovery reads local metadata, not package feeds.
+- OverComplete uses PowerShell's parser, PSReadLine's editor and a bounded session cache. Accepted items get a ranking boost for that command and directory. With history ranking enabled, known commands and flags from the current session also receive a boost. OverComplete does not save command lines. Package discovery reads local metadata, not package feeds.
 - Dynamic sources include local `git for-each-ref` and `overshell --instances`. Explicit requests may invoke native PowerShell completers, `docker ps`, or optional Carapace. These tools may use their own configured services. Imported JSON cannot specify arbitrary programs to run.
 - The rich menu supports single-line ConsoleHost editing in Windows or Emacs mode. Its version-checked bridge uses PSReadLine internals for queued input and scroll accounting. Unsupported editor versions fall back to the predictor. Vi and screen-reader modes use the predictor only. `Get-OverCompleteStatus` reports conflicts and fallback reasons.
 - After rebuilding the binary, start a fresh `pwsh` process to load the new version.
 
 ## Build and verify
 
+Use .NET SDK 8+ for the module and .NET SDK 10 on Windows for the optional WPF extension. Packaging requires `Compress-PSResource` from Microsoft.PowerShell.PSResourceGet. [Build and release details](docs/maintainers.md).
+
 ```powershell
 ./build.ps1 -Pack
+dotnet build examples/Provider.csproj -c Release
 dotnet test ./tests/OverComplete.Tests/OverComplete.Tests.csproj
 pwsh -NoProfile -NonInteractive -File ./tests/module.ps1
+pwsh -NoProfile -NonInteractive -File ./tests/package.ps1
+pwsh -NoProfile -NonInteractive -File ./tools/benchmark.ps1
 
 # Windows ConPTY tests in an isolated Python 3.12 environment
 python -m pip install pywinpty==3.0.2 pyte==0.8.2

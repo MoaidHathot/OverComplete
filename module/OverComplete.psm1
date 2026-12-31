@@ -15,9 +15,16 @@ $script:Settings = @{
 }
 $script:ChangedSource = $false
 $script:Problem = $null
+$script:BatchSpecs = $false
+$script:Index = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'figxit-index.json')) | ConvertFrom-Json -AsHashtable
+. "$PSScriptRoot/Setup.ps1"
+. "$PSScriptRoot/Options.ps1"
+. "$PSScriptRoot/Providers.ps1"
 
 function Read-Catalog {
-    [OverComplete.Catalog]::Load([string[]]@((Join-Path $PSScriptRoot 'specs'), $script:SpecPath))
+    $catalog = [OverComplete.Catalog]::Load([string[]]@((Join-Path $PSScriptRoot 'specs'), $script:SpecPath))
+    $catalog.LoadProjects((Join-Path $script:Root 'projects'))
+    return $catalog
 }
 
 function Get-OverCompleteTheme {
@@ -61,6 +68,18 @@ function Set-OverCompleteTheme {
     process {
         $appearance = $script:Themes.Configure($Name, $Style, $Icons, $Density)
         if ($PSCmdlet.ShouldProcess($Name, 'Apply OverComplete appearance')) { Use-Appearance $appearance (!$SessionOnly) }
+    }
+}
+
+function Export-OverCompleteTheme {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory,Position=0)][string]$Path,
+          [string]$Name = $script:Settings.Theme, [string]$AsName, [switch]$Force)
+    $file = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+    if (!$AsName) { $AsName = [IO.Path]::GetFileNameWithoutExtension($file) }
+    if ($PSCmdlet.ShouldProcess($file, 'Export portable theme')) {
+        $script:Themes.Export($Name, $AsName, $file, $Force.IsPresent)
+        Get-Item -LiteralPath $file
     }
 }
 
@@ -179,6 +198,12 @@ function Enable-OverComplete {
     $script:Problem = $null
     try {
         $script:Session = [OverComplete.Session]::new((Read-Catalog), $options.Carapace)
+        Set-SessionOptions $script:Session
+        if ($script:Policy.HistoryRanking) {
+            # Seed from this runspace only, without opening the history file.
+            $recent = @(Get-History -Count 120 | Select-Object -ExpandProperty CommandLine)
+            if ($recent.Count) { $script:Session.SeedHistory($recent) }
+        }
         if (!$options.NoPredictor -and $readerOptions.PredictionSource -ne 'None') {
             $script:Session.Register()
             if ($readerOptions.PredictionSource -eq 'History') {
@@ -208,7 +233,7 @@ function Enable-OverComplete {
             # Some VT hosts encode Ctrl+Space as NUL, reported as Ctrl+@.
             [void](Add-Binding 'Ctrl+@' 'OverCompleteMenu' $script:Editor.Open)
         }
-        if (!$options.Manual) {
+        if (!$options.Manual -and $script:Policy.AutoOpen) {
             foreach ($key in 'Spacebar','-','@') { [void](Add-Binding $key 'OverCompleteAuto' $script:Editor.Automatic) }
         }
     } catch {
@@ -229,6 +254,10 @@ function Get-OverCompleteStatus {
         Density = $script:Settings.Density
         ThemeDirectory = $script:Themes.DirectoryPath
         ThemeErrors = $script:Themes.Errors
+        Options = Get-OverCompleteOption
+        IndexedSpecs = $script:Index.tools.Count
+        Providers = $script:Providers.Names
+        TrustedProjects = if ($script:Session) { $script:Session.Catalog.Projects }
         Media = if ($script:Settings.NoMedia) { 'Off' } elseif ($script:Settings.Sixel) { 'Sixel' } else { 'Cells' }
         Bindings = @($script:Keys.Keys | Sort-Object)
         SpecDirectory = $script:SpecPath
@@ -241,10 +270,13 @@ function Get-OverCompleteStatus {
 function Get-OverCompletion {
     [CmdletBinding()]
     param([Parameter(Mandatory,Position=0)][AllowEmptyString()][string]$Line, [int]$Cursor = $Line.Length,
-        [string]$Directory = $ExecutionContext.SessionState.Path.CurrentFileSystemLocation.ProviderPath)
+        [string]$Directory = $ExecutionContext.SessionState.Path.CurrentFileSystemLocation.ProviderPath, [switch]$Native)
     $active = $script:Session
-    if (!$active) { $active = [OverComplete.Session]::new((Read-Catalog), $false) }
-    try { $active.Complete($Line, $Cursor, $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Directory)) }
+    if (!$active) {
+        $active = [OverComplete.Session]::new((Read-Catalog), $false)
+        Set-SessionOptions $active
+    }
+    try { $active.Complete($Line, $Cursor, $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Directory), $Native.IsPresent) }
     finally { if ($active -ne $script:Session) { $active.Dispose() } }
 }
 
@@ -252,11 +284,8 @@ function Get-OverCompleteTool {
     [CmdletBinding()]
     param([ValidateRange(1,100)][int]$Top = 10)
     if (!(Get-Module PSReadLine)) { throw 'Load PSReadLine before requesting frequent tools.' }
-    try { $lines = [Microsoft.PowerShell.PSConsoleReadLine]::GetHistoryItems() | Select-Object -Last 3000 -ExpandProperty CommandLine }
-    catch { $lines = Get-History -Count 3000 | Select-Object -ExpandProperty CommandLine }
-    if (!$lines) { return }
     $catalog = Read-Catalog
-    foreach ($tool in [OverComplete.SpecGenerator]::Frequent([string[]]@($lines), 3000)) {
+    foreach ($tool in (Read-OverCompleteUsage)) {
         if ($Top -le 0) { break }
         if (Get-Command -Name $tool.Name -CommandType Application -ErrorAction Ignore) {
             [pscustomobject]@{ Name = $tool.Name; Count = $tool.Count; HasSpec = $tool.Name -in $catalog.Names }
@@ -269,7 +298,10 @@ function Update-OverCompleteCatalog {
     [CmdletBinding()]
     param()
     $catalog = Read-Catalog
-    if ($script:Session) { $script:Session.Reload($catalog) }
+    if ($script:Session) {
+        $script:Session.Reload($catalog)
+        Set-SessionOptions $script:Session
+    }
     foreach ($issue in $catalog.Errors) { Write-Warning $issue }
 }
 
@@ -281,9 +313,15 @@ function Save-Spec([string]$Name, [string]$Text, [bool]$Force) {
     try {
         [IO.File]::WriteAllText($temp, $Text.Replace("`r`n", "`n"))
         if ([OverComplete.Catalog]::Validate($temp) -ne $Name) { throw 'Unexpected tool name.' }
+        if ($script:BatchSpecs -and $Force) {
+            $receipt = Get-SpecReceipt $Name
+            if (!$receipt -or ![IO.File]::Exists($out) -or (Get-FileHash -LiteralPath $out).Hash -ne $receipt['Hash']) {
+                throw 'The definition changed during setup; keeping the local file.'
+            }
+        }
         [IO.File]::Move($temp, $out, $Force)
     } finally { [IO.File]::Delete($temp) }
-    Update-OverCompleteCatalog
+    if (!$script:BatchSpecs) { Update-OverCompleteCatalog }
     Get-Item -LiteralPath $out
 }
 
@@ -310,6 +348,7 @@ function New-OverCompleteSpec {
                 $text = [OverComplete.SpecGenerator]::FromToolAsync($name, $app.Source, $cwd, $HelpFlag, $Depth).GetAwaiter().GetResult()
             }
             Save-Spec $name $text $Force.IsPresent
+            if ($PSCmdlet.ParameterSetName -eq 'Tool') { Set-SpecReceipt $name Help $app.Source $HelpFlag $Depth }
         }
     }
 }
@@ -318,21 +357,25 @@ function Import-OverCompleteSpec {
     [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName='File')]
     param(
         [Parameter(Mandatory,Position=0,ParameterSetName='File')][string]$Path,
+        [Parameter(ParameterSetName='File')][ValidateSet('Auto','Fig','Carapace','OverComplete')][string]$Format = 'Auto',
+        [ArgumentCompleter({param($cmd,$param,$word) OverComplete\Find-OverCompleteTool -IndexOnly -Prefix $word})]
         [Parameter(Mandatory,ParameterSetName='Figxit')][string[]]$Figxit,
         [switch]$Force
     )
     if ($PSCmdlet.ParameterSetName -eq 'File') {
         $file = (Get-Item -LiteralPath $Path -ErrorAction Stop).FullName
-        $name = [OverComplete.Catalog]::Validate($file)
-        if ($PSCmdlet.ShouldProcess($name, 'Import completion spec')) { Save-Spec $name ([IO.File]::ReadAllText($file)) $Force.IsPresent }
+        $spec = [OverComplete.DefinitionConverter]::Read($file, $Format)
+        if ($PSCmdlet.ShouldProcess($spec.Name, 'Import completion spec')) { Save-Spec $spec.Name $spec.Json $Force.IsPresent }
     } else {
         foreach ($name in $Figxit) {
             if (![OverComplete.Catalog]::ValidName($name)) { throw "Invalid command name: $name" }
-            $uri = "https://raw.githubusercontent.com/en3sis/figxit-specs/main/tools/$name/generated.json"
+            $uri = "https://raw.githubusercontent.com/en3sis/figxit-specs/$($script:Index.revision)/tools/$name/generated.json"
             if ($PSCmdlet.ShouldProcess($uri, 'Download and import a Figxit definition')) {
                 $response = Invoke-WebRequest -Uri $uri -TimeoutSec 15 -ErrorAction Stop
                 $text = if ($response.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($response.Content) } else { $response.Content }
                 Save-Spec $name $text $Force.IsPresent
+                $app = Get-Command -Name $name -CommandType Application -ErrorAction Ignore | Select-Object -First 1
+                Set-SpecReceipt $name Figxit $(if ($app) { $app.Source })
             }
         }
     }

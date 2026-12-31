@@ -118,6 +118,27 @@ public sealed class SourceTests : IDisposable
     }
 
     [Fact]
+    public void AlternateFormatsKeepStaticValuesButDropGenerators()
+    {
+        var file = Path.Combine(_root, "test.source");
+        foreach (var source in new[]
+        {
+            """{"name":"demo","subcommands":[{"name":"run","options":[{"name":["-r","--region"],"args":{"suggestions":[{"name":"west","description":"Western"}],"generators":{"script":"do-not-run"}}}]}]}""",
+            """{"name":"demo","commands":[{"name":"run","flags":{"-r, --region=":"Region"},"completion":{"flag":{"region":["west\tWestern","$do-not-run"]}}}]}"""
+        })
+        {
+            File.WriteAllText(file, source);
+            var data = DefinitionConverter.Read(file, "Auto");
+            Assert.DoesNotContain("do-not-run", data.Json);
+            File.WriteAllText(Path.Combine(_root, "demo.json"), data.Json);
+            using var session = new Session(Catalog.Load(_root));
+            var row = Assert.Single(session.Complete("demo run -r ", 12, _root));
+            Assert.Equal("west", row.InsertText);
+            Assert.Equal("Western", row.Description);
+        }
+    }
+
+    [Fact]
     public void HistoryDiscoveryOnlyReturnsNamesAndCounts()
     {
         var events = SpecGenerator.Frequent(["gh pr list", "git.exe status", "git branch | Sort-Object", "#ignore me", "& $dynamic secret"], 1);

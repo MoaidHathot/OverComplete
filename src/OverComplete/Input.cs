@@ -13,15 +13,15 @@ internal sealed record Input(string Tool, string[] Before, string Prefix, int St
         ast ??= Parser.ParseInput(line, out _, out _);
         // Use only the command being edited, even after a pipeline or inside a subexpression.
         var command = ast.FindAll(a => a is CommandAst && a.Extent.StartOffset <= cursor, true)
-            .Cast<CommandAst>().OrderByDescending(c => c.Extent.StartOffset).FirstOrDefault();
+            .Cast<CommandAst>().Where(c => c.Extent.EndOffset >= cursor ||
+                line.AsSpan(c.Extent.EndOffset, cursor - c.Extent.EndOffset).IndexOfAnyExcept(' ', '\t') < 0)
+            .MaxBy(c => c.Extent.StartOffset);
         if (command == null)
             return line.AsSpan(0, cursor).IsWhiteSpace() ? new("", [], "", cursor, 0) : null;
         // Error recovery can invent a new pipeline for the tail of "$variable x".
         // Only accept a new statement at a real statement boundary.
         var head = line.AsSpan(0, command.Extent.StartOffset).TrimEnd(' ');
         if (!head.IsEmpty && head[^1] is not (';' or '|' or '&' or '=' or '\n' or '(' or '{' or '\t')) return null;
-        var end = command.Extent.EndOffset;
-        if (end < cursor && line.AsSpan(end, cursor - end).IndexOfAnyExcept(' ', '\t') >= 0) return null;
         var elements = command.CommandElements;
         var name = command.GetCommandName();
         if (name is null || elements.Count == 0 || command.Redirections.Any(r => r.Extent.StartOffset < cursor)) return null;
@@ -38,7 +38,8 @@ internal sealed record Input(string Tool, string[] Before, string Prefix, int St
                 var raw = line[span.StartOffset..cursor];
                 char quote = raw.Length > 0 && raw[0] is '\'' or '"' ? raw[0] : '\0';
                 var prefix = quote == '\0' ? raw : raw[1..].TrimEnd(quote);
-                if (quote == '\'') prefix = prefix.Replace("''", "'");
+                if (cursor == span.EndOffset && element is StringConstantExpressionAst str) prefix = str.Value;
+                else if (quote == '\'') prefix = prefix.Replace("''", "'");
                 return new(i == 0 ? "" : tool, args.ToArray(), prefix, span.StartOffset, span.EndOffset - span.StartOffset, quote);
             }
             if (i > 0) args.Add(element is StringConstantExpressionAst s ? s.Value : span.Text);

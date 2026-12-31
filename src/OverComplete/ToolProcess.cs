@@ -18,7 +18,7 @@ internal static class ToolProcess
     }
 
     public static async Task<string> ReadAsync(string executable, IEnumerable<string> args, string directory,
-        int milliseconds, CancellationToken cancellation, bool help = false)
+        int milliseconds, CancellationToken cancellation, bool help = false, int maxChars = 512 * 1024)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         deadline.CancelAfter(milliseconds);
@@ -43,17 +43,16 @@ internal static class ToolProcess
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
         });
         process.StandardInput.Close();
-        var stdout = Drain(process.StandardOutput, deadline.Token);
-        var stderr = Drain(process.StandardError, deadline.Token);
+        var stdout = Drain(process.StandardOutput, deadline.Token, maxChars);
+        var stderr = Drain(process.StandardError, deadline.Token, maxChars);
         await Task.WhenAll(stdout, stderr, process.WaitForExitAsync(deadline.Token)).ConfigureAwait(false);
         deadline.Token.ThrowIfCancellationRequested();
         if (help) return string.IsNullOrWhiteSpace(stdout.Result) ? stderr.Result : stdout.Result;
         return process.ExitCode == 0 ? stdout.Result : "";
     }
 
-    private static async Task<string> Drain(StreamReader reader, CancellationToken stop)
+    private static async Task<string> Drain(StreamReader reader, CancellationToken stop, int limit)
     {
-        const int limit = 512 * 1024;
         var builder = new StringBuilder();
         char[] buffer = new char[4096];
         while (await reader.ReadAsync(buffer.AsMemory(), stop).ConfigureAwait(false) is int n && n != 0)

@@ -11,8 +11,11 @@
       "install": { "about": "Install an integration", "args": [{ "name": "integration", "choices": ["shell", "opencode", "copilot", "claude", "codex", "all"] }] },
       "uninstall": { "about": "Remove an integration", "danger": true }
     }},
-    "wait": { "about": "Wait for an integrated prompt or a run" },
-    "run": { "about": "Request command execution in a terminal" }
+    "tabs": { "about": "List accessible tabs in this workspace" },
+    "wait": { "about": "Wait for an integrated prompt or a run", "args": [{"name":"tab","values":"tabs"}],
+      "options": { "--prompt": {"about":"Wait for the prompt"}, "--run": {"about":"Collect a run", "args":[{"name":"id"}]}, "--timeout": {"about":"Time limit", "args":[{"name":"seconds"}]} } },
+    "run": { "about": "Request command execution in a terminal", "args": [{"name":"tab","values":"tabs"}],
+      "options": { "--": {"about":"Separate the target from the command"}, "--timeout": {"about":"Time limit", "args":[{"name":"seconds"}]} } }
   },
   "options": {
     "--instance": { "about": "Open or reconnect a named workspace", "args": [{ "name": "name", "values": "instances", "choices": [{"name":"main","about":"Default workspace"}] }], "priority": 80, "inherited": true },

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <OverShellDir Condition="'$(OverShellDir)' == ''">$(MSBuildThisFileDirectory)../../OverShell/artifacts/bin/OverShell.App/release_win-x64</OverShellDir>
+    <GenerateDependencyFile>true</GenerateDependencyFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="OverShell.Core" HintPath="$(OverShellDir)/OverShell.Core.dll" Private="false" />
+    <Reference Include="OverShell.Config" HintPath="$(OverShellDir)/OverShell.Config.dll" Private="false" />
+    <Compile Include="../src/OverComplete/PopupWire.cs" Link="PopupWire.cs" />
+    <Using Include="System.IO" />
+  </ItemGroup>
+</Project>

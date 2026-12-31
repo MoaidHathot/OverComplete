@@ -17,6 +17,24 @@ public sealed class Session : IDisposable
     public bool PredictorRegistered => _registered;
     public string? LastError { get; internal set; }
     internal Engine Engine => _engine;
+    public ProviderRegistry Providers { get; set; } = new();
+    public Behavior Policy => _engine.Policy;
+    public void Configure(Behavior policy) => _engine.Policy = policy;
+    public void SeedHistory(string[] lines)
+    {
+        var engine = _engine;
+        foreach (string line in lines.TakeLast(300).Where(s => !string.IsNullOrEmpty(s))) engine.Observe(line);
+    }
+
+    internal bool Allows(string line, int cursor, bool manual, string directory)
+    {
+        var raw = Input.Parse(line, cursor);
+        if (raw == null) return manual;
+        var scoped = Catalog.ForDirectory(directory);
+        if (Policy.Resolve(raw, manual, scoped) is not { } input) return false;
+        if (manual) return true;
+        return Policy.AutoOpen && (scoped.Find(input.Tool) != null || input.Tool == "" && raw.Tool != "");
+    }
 
     public Session(Catalog catalog, bool carapace = false)
     {
@@ -29,7 +47,7 @@ public sealed class Session : IDisposable
     public void Reload(Catalog catalog)
     {
         Catalog = catalog;
-        _engine = new Engine(catalog);
+        _engine = new Engine(catalog) { Policy = Policy };
     }
 
     public void Register()
@@ -41,16 +59,29 @@ public sealed class Session : IDisposable
     }
 
     internal Result Query(string line, int cursor, string directory, bool explicitRequest, List<Task> pending) =>
-        _disposed ? Result.Empty : _engine.Query(line, cursor, directory, r => _sources.Get(r, explicitRequest, pending));
+        _disposed ? Result.Empty : _engine.Query(line, cursor, directory, r => _sources.Get(r, explicitRequest, pending,
+            Policy.Bridge.Contains(r.Tool, StringComparer.OrdinalIgnoreCase), Policy.NativePopup), manual: explicitRequest);
 
-    public CompletionItem[] Complete(string line, int cursor, string directory)
+    internal CompletionItem[] RequestProviders(string line, int cursor, string directory)
+    {
+        if (Input.Parse(line, cursor) is not { } raw || Policy.Resolve(raw, true, Catalog.ForDirectory(directory)) is not { } input) return [];
+        try { return Providers.Request(input, directory, cursor); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { LastError = ex.GetBaseException().Message; return []; }
+    }
+
+    public CompletionItem[] Complete(string line, int cursor, string directory, bool native = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         List<Task> pending = [];
         var result = Query(line, cursor, directory, true, pending);
-        if (pending.Count == 0) return result.Items;
-        Task.WhenAll(pending).Wait(TimeSpan.FromSeconds(2));
-        return Query(line, cursor, directory, true, []).Items;
+        if (pending.Count > 0)
+        {
+            Task.WhenAll(pending).Wait(TimeSpan.FromSeconds(2));
+            result = Query(line, cursor, directory, true, []);
+        }
+        if (!Allows(line, cursor, true, directory)) return [];
+        if (native && Menu.NativeMatches.Get(line, cursor) is { } matches) result = matches.Merge(result, line, cursor);
+        return RequestProviders(line, cursor, directory).Concat(result.Items).DistinctBy(r => r.InsertText).Take(256).ToArray();
     }
 
     public void Dispose()
@@ -78,7 +109,7 @@ public sealed class Session : IDisposable
                 // Older PSReadLine doesn't report cwd. Avoid resolving anything relative
                 // to the process cwd: in pwsh that can be a different directory.
                 var result = session._engine.Query(line, line.Length, cwd ?? "",
-                    cwd == null ? null : r => session._sources.Get(r, false), context.InputAst, cancellationToken);
+                    cwd == null ? null : r => session._sources.Get(r, false), context.InputAst, cancellationToken, manual: false);
                 if (cancellationToken.IsCancellationRequested) return default;
                 var predictions = result.Items.Where(i => !i.Dangerous).Select(i => (Item: i, Text: i.Apply(line)))
                     .Where(x => x.Text != line).Take(12).Select(x => new PredictiveSuggestion(x.Text, Menu.Cells.Clean(x.Item.Description))).ToList();
@@ -87,10 +118,13 @@ public sealed class Session : IDisposable
             catch (Exception e) when (e is not OutOfMemoryException) { session.LastError = e.Message; return default; }
         }
 
-        public bool CanAcceptFeedback(PredictionClient client, PredictorFeedbackKind feedback) => false;
+        public bool CanAcceptFeedback(PredictionClient client, PredictorFeedbackKind feedback) => !session._disposed && session.Policy.HistoryRanking && feedback == PredictorFeedbackKind.CommandLineAccepted;
         public void OnSuggestionDisplayed(PredictionClient client, uint session, int countOrIndex) { }
         public void OnSuggestionAccepted(PredictionClient client, uint session, string acceptedSuggestion) { }
-        public void OnCommandLineAccepted(PredictionClient client, IReadOnlyList<string> history) { }
+        public void OnCommandLineAccepted(PredictionClient client, IReadOnlyList<string> history)
+        {
+            if (!session._disposed && history.Count != 0) session.Engine.Observe(history[^1]);
+        }
         public void OnCommandLineExecuted(PredictionClient client, string commandLine, bool success) { }
     }
 }

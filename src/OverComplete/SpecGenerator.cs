@@ -9,6 +9,13 @@ public sealed record ToolUsage(string Name, int Count);
 
 public static class SpecGenerator
 {
+    public static async Task<string[]> ListCarapaceAsync(string executable)
+    {
+        var json = await ToolProcess.ReadAsync(executable, ["--list"], Path.GetDirectoryName(executable)!, 3000, default, maxChars: 8 * 1024 * 1024).ConfigureAwait(false);
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.EnumerateObject().Select(p => p.Name).Where(Catalog.ValidName).ToArray();
+    }
+
     private static readonly Regex Ansi = new(@"\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*\x07)");
     private static readonly Regex Command = new(@"^(?<verb>[\w][\w.-]*)(?:\s*,\s*(?<verb>[\w][\w.-]*))*(?::\s+|\s{2,})(?<description>\S.+)$");
     private static readonly Regex Flag = new(@"^(?<flag>--?[\w?][\w.?:-]*)(?:\s*[,|/]\s*(?<flag>--?[\w?][\w.?:-]*))*(?<tail>.*)$");

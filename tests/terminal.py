@@ -20,10 +20,14 @@ CTRL_SPACE = '\x1b[32;57;0;1;8;1_\x1b[32;57;0;0;0;1_'
 
 
 class Terminal:
-    def __init__(self, home, inbox=False, width=112, height=22):
+    def __init__(self, home, inbox=False, width=112, height=22, demo=False):
         env = os.environ.copy()
+        for name in ('OVERSHELL_TAB_ID', 'OVERSHELL_BLOCK_ID', 'OVERSHELL_ENDPOINT', 'OVERSHELL_TOKEN'):
+            env.pop(name, None)
         env['OVERCOMPLETE_HOME'] = home
         env['OC_ROOT'] = str(ROOT)
+        if demo:
+            env['NUGET_PACKAGES'] = str(Path(home) / 'empty-cache')
         specs = Path(home) / 'specs'
         specs.mkdir(exist_ok=True)
         (specs / 'fixture.json').write_text(json.dumps({'name': 'fixture', 'commands': {
@@ -46,6 +50,9 @@ class Terminal:
                 [Microsoft.PowerShell.PSConsoleReadLine]::Insert("<on=$($status.Enabled) keys=$($status.Bindings.Count) p=$counts err=$($status.LastError)>")
             }
         '''
+        if demo:
+            code = code.replace('test> ', 'PS  ~/project > ').replace('Write-Host "PSReadLine $global:psrlVersion"', '')
+        self.prompt = 'PS  ~/project >' if demo else 'test>'
         # The host normally imports the first PSReadLine on PSModulePath *before*
         # the startup script. In the second run select the one shipped with pwsh
         # and use its real read loop, without touching the user's module folders.
@@ -66,7 +73,7 @@ class Terminal:
                                       dimensions=(height, width), env=env, cwd=str(ROOT))
         self.reader = threading.Thread(target=self.read, daemon=True)
         self.reader.start()
-        self.wait('test>', timeout=12)
+        self.wait(self.prompt, timeout=12)
         print(next((s.strip() for s in self.screen.display if s.startswith('PSReadLine ')), 'Unknown PSReadLine'))
 
     def read(self):
@@ -105,7 +112,7 @@ class Terminal:
         self.key('\x1b[17~')
         deadline = time.monotonic() + 4
         while time.monotonic() < deadline:
-            if self.snapshot().endswith('test>'):
+            if self.snapshot().endswith(self.prompt):
                 return
             time.sleep(.015)
         raise AssertionError(f'Prompt did not return:\n{self.snapshot()}')
@@ -165,6 +172,19 @@ def main():
                 term.key('Get-OverCompleteTool | ForEach-Object { "cli:$($_.Name)=$($_.Count)" }\r')
                 term.wait('cli:git=1')
             print('PASS: navigation, accept, pause, resume, native values, chained arguments, image preview')
+        finally:
+            term.close()
+        term = Terminal(home, inbox='--inbox' in sys.argv, width=118, height=23)
+        try:
+            term.key('git ch')
+            term.wait('F7  pause')
+            term.child.setwinsize(18, 65)
+            term.screen.resize(18, 65)
+            term.key(DOWN)
+            term.wait('2 / 7')
+            term.key(ESC + 'eckout')
+            term.wait('test> git checkout', 'cherry-pick')
+            print('PASS: reflow on simultaneous width and height change; Esc preserves the input')
         finally:
             term.close()
         if '--inbox' not in sys.argv:

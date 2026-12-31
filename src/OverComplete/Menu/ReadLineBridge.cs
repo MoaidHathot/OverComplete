@@ -17,6 +17,7 @@ internal sealed class ReadLineBridge
     private readonly FieldInfo _initialY, _y, _dispatch;
     private readonly ICollection _queue;
     private readonly Action<ConsoleKeyInfo?, object?> _insert, _delete;
+    private readonly Action<ConsoleKeyInfo?, object?> _invokePrompt;
 
     public ReadLineBridge(Type type)
     {
@@ -37,6 +38,7 @@ internal sealed class ReadLineBridge
         _replace = type.GetMethod("Replace")!;
         _insert = type.GetMethod("SelfInsert")!.CreateDelegate<Action<ConsoleKeyInfo?, object?>>();
         _delete = type.GetMethod("BackwardDeleteChar")!.CreateDelegate<Action<ConsoleKeyInfo?, object?>>();
+        _invokePrompt = type.GetMethod("InvokePrompt")!.CreateDelegate<Action<ConsoleKeyInfo?, object?>>();
         if (_editor == null || _queue == null || _dispatch == null || _disable == null || _initialY == null || _y == null ||
             _convert == null || _prepend == null || _redraw == null || _get == null || _replace == null ||
             _point.GetParameters().Length is not (1 or 2) || _read.GetParameters().Length != 0 || _replace.GetParameters().Length != 5)
@@ -57,6 +59,7 @@ internal sealed class ReadLineBridge
     public void Return(object raw) => _prepend.Invoke(_editor, [raw]);
     public IDisposable HidePredictions() => (IDisposable)_disable.Invoke(_prediction, null)!;
     public void Redraw() => _redraw.Invoke(_editor, null);
+    public void RestorePrompt(int row) => _invokePrompt(null, row);
 
     public (object Raw, ConsoleKeyInfo Key, bool Bound) Read()
     {

@@ -6,6 +6,8 @@ namespace OverComplete.Menu;
 internal sealed class Renderer(Appearance appearance, bool media, bool sixel = false)
 {
     private readonly Theme _t = appearance.Theme;
+    internal Appearance Look => appearance;
+    internal bool Media => media;
     private readonly Artwork _art = new(appearance.Theme, sixel);
     private bool Neon => appearance.Style == MenuStyle.Neon;
     private bool Minimal => appearance.Style == MenuStyle.Minimal;

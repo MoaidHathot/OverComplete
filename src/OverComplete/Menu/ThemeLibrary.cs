@@ -146,6 +146,28 @@ public sealed class ThemeLibrary
         ["theme"] = settings.Theme.Name, ["style"] = settings.Style.ToString(), ["icons"] = settings.Icons.ToString(), ["density"] = settings.Density.ToString()
     }, true);
 
+    // Flatten inheritance for sharing. Only colors and UI settings leave the
+    // machine, never file paths or the user's original Terminal settings.
+    public void Export(string name, string asName, string path, bool force)
+    {
+        var t = Find(name);
+        static string Hex(int rgb) => $"#{rgb:X6}";
+        var doc = new JsonObject
+        {
+            ["name"] = asName, ["art"] = t.Art.ToString(),
+            ["colors"] = new JsonObject
+            {
+                ["background"] = Hex(t.Panel), ["foreground"] = Hex(t.Text), ["muted"] = Hex(t.Muted),
+                ["accent"] = Hex(t.Accent), ["secondary"] = Hex(t.Secondary), ["highlight"] = Hex(t.Highlight),
+                ["gold"] = Hex(t.Gold), ["danger"] = Hex(t.Warning), ["surface"] = Hex(t.Details), ["border"] = Hex(t.Stroke)
+            },
+            ["selection"] = new JsonObject { ["indicator"] = t.Indicator, ["gradient"] = JsonSerializer.SerializeToNode(t.Selection.Select(Hex)) },
+            ["border"] = new JsonObject { ["style"] = t.Border?.ToString(), ["gradient"] = JsonSerializer.SerializeToNode(t.Rail.Select(Hex)) }
+        };
+        _ = Parse(doc, true);
+        Write(path, doc, force);
+    }
+
     public string Import(string path, string? scheme, bool force)
     {
         var doc = Read(path);

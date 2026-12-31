@@ -4,13 +4,39 @@ namespace OverComplete.Menu;
 
 // Reserve rows below the *end* of the editable buffer (not a mid-line caret).
 // Clear only our own cells. PSReadLine needs the scroll delta for its next edit.
-internal sealed class Surface(ReadLineBridge editor, Renderer renderer, string toggle) : IDisposable
+internal sealed class Surface(ReadLineBridge editor, Renderer renderer, string toggle, bool native) : IDisposable
 {
+    private NativePopup? _popup = native ? NativePopup.Open() : null;
+    public Task? Pending => _popup == null ? renderer.Pending : _popup.Pending;
+    public Wire.Reply? Wait(List<Task> work) => _popup?.Wait(editor, work);
+    public void Fallback() { _popup?.Dispose(); _popup = null; }
     private int _top, _left, _width, _height;
     private (int Left, int Top) _caret;
+    private (int Width, int Height) _grid;
+
+    public void Reflow()
+    {
+        if (_height == 0 || _grid == (Console.WindowWidth, Console.WindowHeight)) return;
+        // A simultaneous shrink on both axes can reflow the menu itself into
+        // many extra rows. ConPTY can then report a cursor on the bottom row
+        // even though PSReadLine's initialY still describes the previous grid.
+        // Retire the old frame and let PSReadLine establish a new edit origin.
+        _height = 0;
+        int height = Console.BufferHeight;
+        int start = Math.Clamp(Math.Min(editor.PromptTop, Console.CursorTop), 0, height - 1);
+        Console.SetCursorPosition(0, start);
+        Console.Write("\x1b[0m\x1b[J");
+        editor.RestorePrompt(start);
+    }
 
     public bool Show(Result result, int selected, int length, bool loading)
     {
+        if (_popup != null)
+        {
+            if (_popup.Show(result, selected, renderer.Look, renderer.Media)) return true;
+            Fallback();
+        }
+        Reflow();
         int columns = Console.WindowWidth, height = Console.BufferHeight;
         int width = Math.Min(columns - 2, renderer.PreferredWidth);
         var caret = Console.GetCursorPosition();
@@ -32,6 +58,7 @@ internal sealed class Surface(ReadLineBridge editor, Renderer renderer, string t
             Console.SetCursorPosition(caret.Left, caret.Top);
         }
         _caret = caret;
+        _grid = (columns, Console.WindowHeight);
         _top = end + 1;
         _left = left;
         _width = width;
@@ -61,9 +88,10 @@ internal sealed class Surface(ReadLineBridge editor, Renderer renderer, string t
 
     public void Clear()
     {
+        Reflow();
         if (_height == 0) return;
         if (Console.GetCursorPosition() == _caret && _top + _height <= Console.BufferHeight) Paint(null);
         _height = 0;
     }
-    public void Dispose() => Clear();
+    public void Dispose() { Fallback(); Clear(); }
 }

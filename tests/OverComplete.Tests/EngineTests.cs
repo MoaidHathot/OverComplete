@@ -43,6 +43,18 @@ public sealed class EngineTests
     public void CompletesAnOptionValue(string line, string expected) => Assert.Equal(expected, Query(line).First().Apply(line));
 
     [Fact]
+    public void TheInnermostStillActiveCommandWins()
+    {
+        const string line = "git switch $(git branch --show-current) --d";
+        Assert.Equal("--detach", Query(line)[0].InsertText);
+        int cursor = line.IndexOf("anch", StringComparison.Ordinal);
+        var branch = _engine.Query(line, cursor, "work").Items[0];
+        Assert.Equal("branch", branch.InsertText);
+        Assert.Equal(line, branch.Apply(line));
+        Assert.Equal("switch", Query("Write-Output $(git sw")[0].InsertText);
+    }
+
+    [Fact]
     public void PreservesTextOnBothSidesOfTheEditedToken()
     {
         const string line = "'🌙'; dotnet bujunk --no-restore | Out-Host";

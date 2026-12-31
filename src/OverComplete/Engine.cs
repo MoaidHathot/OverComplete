@@ -14,6 +14,38 @@ internal sealed record Result(string Context, string Filter, CompletionItem[] It
 internal sealed class Engine(Catalog catalog)
 {
     private readonly ConcurrentDictionary<(string Directory, string Source, string Label), int> _usage = new();
+    private readonly ConcurrentDictionary<string, int> _history = new(StringComparer.OrdinalIgnoreCase);
+    internal volatile Behavior Policy = new();
+
+    // Only boost known grammar. Never learn arbitrary arguments, file paths or
+    // previous command lines as completion candidates.
+    internal void Observe(string line)
+    {
+        if (!Policy.HistoryRanking || line.Length is 0 or > 4096 || line.Contains('\n')) return;
+        var raw = Input.Parse(line + " ", line.Length + 1);
+        if (raw == null || Policy.Resolve(raw, true, catalog) is not { } input || catalog.Find(input.Tool) is not { } node) return;
+        void Boost(string key) => _history.AddOrUpdate(key, 1, (_, count) => Math.Min(8, count + 1));
+        string context = node.Name;
+        Boost("commands " + context);
+        foreach (var word in input.Before)
+        {
+            if (word == "--") break;
+            if (word.StartsWith('-'))
+            {
+                var flag = node.Options.FirstOrDefault(o => o.Matches(word));
+                if (flag == null) break;
+                Boost(context + " " + flag.Name);
+                if (flag.Args.Length > 0) break;
+            }
+            else if (node.Commands.FirstOrDefault(c => c.Matches(word)) is { } child)
+            {
+                node = child;
+                context += " " + node.Name;
+                Boost(context);
+            }
+            else break;
+        }
+    }
 
     internal void Accepted(string directory, CompletionItem item)
     {
@@ -22,11 +54,12 @@ internal sealed class Engine(Catalog catalog)
     }
 
     internal Result Query(string line, int cursor, string directory, Func<ValueRequest, IReadOnlyList<Candidate>>? values = null,
-        Ast? ast = null, CancellationToken stop = default)
+        Ast? ast = null, CancellationToken stop = default, bool manual = true)
     {
-        var input = Input.Parse(line, cursor, ast);
-        if (input is null) return Result.Empty;
-        var node = catalog.Find(input.Tool);
+        var policy = Policy;
+        var scoped = catalog.ForDirectory(directory);
+        if (Input.Parse(line, cursor, ast) is not { } raw || policy.Resolve(raw, manual, scoped) is not { } input) return Result.Empty;
+        var node = scoped.Find(input.Tool);
         string context = node?.Name ?? input.Tool;
         string filter = input.Prefix, lead = "";
         string[] before = input.Before;
@@ -39,6 +72,8 @@ internal sealed class Engine(Catalog catalog)
             var match = Ranking.Match(value.Value, filter);
             if (match < 0) return;
             int score = match + value.Priority + 20 * _usage.GetValueOrDefault((directory, context, label));
+            if (policy.HistoryRanking && value.Kind is CompletionKind.Command or CompletionKind.Tool or CompletionKind.Option)
+                score += 8 * _history.GetValueOrDefault(context + " " + value.Value);
             string text = lead + Input.Literal(value.Value, input.Quote);
             if (rows.TryGetValue(text, out var other) && other.Score >= score) return;
             rows[text] = new(label, text, value.Description, value.Kind, context, input.Start, input.Length,
@@ -50,25 +85,15 @@ internal sealed class Engine(Catalog catalog)
         if (input.Tool.Length == 0)
         {
             context = "commands";
-            foreach (var tool in catalog.Tools)
-                Add(new(tool.Name, tool.About, CompletionKind.Tool, tool.Example, tool.Priority, tool.Image));
+            foreach (var tool in scoped.Tools)
+                if (policy.Allows(tool.Name, manual)) Add(new(tool.Name, tool.About, CompletionKind.Tool, tool.Example, tool.Priority, tool.Image));
             return Finish();
         }
 
-        // The three launch forms have the same option grammar. An explicit --
-        // transfers ownership to the package's CLI, including versioned packages.
-        if (input.Tool.Equals("dotnet", StringComparison.OrdinalIgnoreCase) &&
-            before is ["dnx", ..] or ["tool", "exec" or "execute", ..])
-        {
-            before = before[(before[0] == "dnx" ? 1 : 2)..];
-            node = catalog.Find("dnx");
-            context = "dnx";
-        }
         var used = new HashSet<Spec>();
         var inherited = new List<Spec>();
         bool literal = false;
         int positional = 0;
-        string? package = null;
         Spec? pending = null;
         int argIndex = 0;
         Spec? Option(string name) => node?.Options.FirstOrDefault(o => o.Matches(name)) ?? inherited.FirstOrDefault(o => o.Matches(name));
@@ -83,18 +108,7 @@ internal sealed class Engine(Catalog catalog)
             }
             if (!literal && word == "--")
             {
-                if (node.Name == "dnx" && package != null)
-                {
-                    node = catalog.Find(package);
-                    context = node?.Name ?? package;
-                    before = before[(i + 1)..];
-                    i = -1;
-                    package = null;
-                    positional = 0;
-                    used.Clear();
-                    inherited.Clear();
-                }
-                else literal = true;
+                literal = true;
                 continue;
             }
             if (!literal && word.StartsWith('-'))
@@ -114,14 +128,13 @@ internal sealed class Engine(Catalog catalog)
                 node = child;
                 continue;
             }
-            if (node.Name == "dnx" && positional == 0) package = word.Split('@')[0];
             positional++;
         }
 
         void Provider(string provider)
         {
             if (values == null || stop.IsCancellationRequested) return;
-            foreach (var candidate in values(new(provider, node?.Name == "dnx" ? "dnx" : context.Split(' ')[0], before, filter, directory)))
+            foreach (var candidate in values(new(provider, input.Tool, before, filter, directory)))
                 Add(candidate);
         }
         if (node == null) { Provider("external"); return Finish(); }

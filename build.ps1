@@ -1,6 +1,6 @@
 #requires -Version 7.4
 [CmdletBinding()]
-param([ValidateSet('Debug','Release')][string]$Configuration = 'Release', [switch]$Pack)
+param([ValidateSet('Debug','Release')][string]$Configuration = 'Release', [switch]$Pack, [string]$OverShellDir)
 $ErrorActionPreference = 'Stop'
 $src = Join-Path $PSScriptRoot 'src/OverComplete'
 dotnet build "$src/OverComplete.csproj" --configuration $Configuration --nologo
@@ -32,8 +32,15 @@ foreach ($file in 'OverComplete.dll','StbImageSharp.dll') {
 Copy-Item "$PSScriptRoot/module/*", "$PSScriptRoot/LICENSE", "$PSScriptRoot/README.md" $output -Force
 Copy-Item "$PSScriptRoot/specs/*" "$output/specs" -Force
 Copy-Item "$PSScriptRoot/docs/*" "$output/docs" -Force
+if ($OverShellDir) {
+    $hostDir = (Resolve-Path -LiteralPath $OverShellDir).Path
+    $ext = Join-Path $PSScriptRoot 'extension'
+    dotnet build "$ext/OverComplete.OverShell.csproj" -c $Configuration "-p:OverShellDir=$hostDir" --nologo
+    if ($LASTEXITCODE) { throw 'OverShell extension build failed.' }
+    $plugin = [IO.Directory]::CreateDirectory("$PSScriptRoot/artifacts/OverComplete.OverShell").FullName
+    Copy-Item "$ext/bin/$Configuration/net10.0-windows/OverComplete.OverShell.dll", "$ext/bin/$Configuration/net10.0-windows/OverComplete.OverShell.deps.json", "$ext/Install.ps1", "$PSScriptRoot/docs/overshell.md", "$PSScriptRoot/LICENSE" $plugin -Force
+}
 if ($Pack) {
-    $version = (Import-PowerShellDataFile "$output/OverComplete.psd1").ModuleVersion
-    Compress-Archive -LiteralPath $output -DestinationPath "$PSScriptRoot/artifacts/OverComplete-$version.zip" -Force
+    & "$PSScriptRoot/tools/package.ps1" -IncludeExtension:([bool]$OverShellDir)
 }
 Write-Host "Import-Module '$output/OverComplete.psd1'"

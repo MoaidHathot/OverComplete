@@ -61,7 +61,9 @@ Here is a complete `orbit.json`:
 | `tools`, `packages` | .NET tool manifests, NuGet cache and `Tool@version` candidates |
 | `branches`, `remotes`, `tags` | Git references, including `git -C` directory selection |
 | `scripts`, `dependencies` | Contents of the nearest `package.json` |
-| `instances` | Local OverShell CLI inventory |
+| `instances`, `tabs` | OverShell workspace names and accessible terminal targets. `instances` falls back to the local CLI. |
 | `containers` | Running containers on explicit request |
 
-`Import-OverCompleteSpec -Figxit gh` reads the [generated definition](https://github.com/en3sis/figxit-specs/tree/main/tools/gh) from the upstream main branch. To pin a revision, download `generated.json` yourself and use `-Path`. OverComplete reads the static subset of the Figxit schema, not its executable generators or TypeScript. Platform-specific CLI options can differ. For an unknown CLI, `Enable-OverComplete -Carapace` also permits an explicit Ctrl+Space query to a locally installed `carapace` binary.
+`Import-OverCompleteSpec -Figxit gh` reads the [generated definition](https://github.com/en3sis/figxit-specs/tree/main/tools/gh) at the revision pinned in the bundled index. OverComplete reads static data, ignoring executable generators and TypeScript. Platform-specific CLI options can differ. For an unknown CLI, `Enable-OverComplete -Carapace` permits an explicit Ctrl+Space query to a locally installed `carapace` binary.
+
+`Import-OverCompleteSpec ./command.json` also recognizes Fig JSON (`subcommands`, `options`, static `suggestions` and file templates) and Carapace JSON (`commands`, `flags` and `persistentflags`). Select `-Format Fig`, `-Format Carapace` or `-Format OverComplete` to disambiguate. Convert YAML or TypeScript to data-only JSON before importing. See [setup and providers](providers.md) for workspace definitions and code providers.
