@@ -2,15 +2,17 @@ name: Release
 on:
   push:
     tags: ['v*']
+  # Retry a failed publication without moving an existing public tag.
+  workflow_dispatch:
 permissions:
   contents: read
-concurrency: release-${{ github.ref }}
+concurrency: overcomplete-release
 jobs:
   verify:
     uses: ./.github/workflows/checks.yml
   release:
     needs: verify
-    if: github.repository == 'MoaidHathot/OverComplete'
+    if: github.repository == 'MoaidHathot/OverComplete' && (github.ref_type == 'tag' || github.ref == 'refs/heads/main')
     runs-on: windows-latest
     environment: release
     timeout-minutes: 20
@@ -25,6 +27,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: |
@@ -32,8 +35,17 @@ jobs:
             10.0.x
       - name: Prepare binaries
         run: |
-          if ($env:GITHUB_REF_NAME -notmatch '^v\d+\.\d+\.\d+(-[a-zA-Z0-9]+)?$') { throw 'Invalid version' }
-          if ($env:SIGN -ne 'true' -and ($env:GITHUB_REF_NAME -notmatch '-' -or $env:GALLERY -eq 'true')) { throw 'Stable releases and Gallery publication require signing.' }
+          $manifest = Import-PowerShellDataFile ./module/OverComplete.psd1
+          $tag = 'v' + $manifest.ModuleVersion
+          if ($manifest.PrivateData.PSData.Prerelease) { $tag += '-' + $manifest.PrivateData.PSData.Prerelease }
+          if ($tag -notmatch '^v\d+\.\d+\.\d+(-[a-zA-Z0-9]+)?$') { throw 'Invalid version' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne $tag) { throw 'Tag and module version disagree.' }
+          git diff --exit-code --quiet "refs/tags/$tag" HEAD -- . ':(exclude).github/workflows/release.yml'
+          if ($LASTEXITCODE) { throw 'Missing tag or source changed since the tag. Publish a new version.' }
+          if ($env:SIGN -ne 'true' -and ($tag -notmatch '-' -or $env:GALLERY -eq 'true')) { throw 'Stable releases and Gallery publication require signing.' }
+          "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
+          git checkout --detach "refs/tags/$tag"
+          if ($LASTEXITCODE) { throw 'Cannot check out the release tag.' }
           $hostDir = ./tools/host-api.ps1
           ./build.ps1 -OverShellDir $hostDir
           $files = Get-ChildItem artifacts/OverComplete,artifacts/OverComplete.OverShell -File -Recurse -Include *.dll,*.ps1,*.psm1,*.psd1
@@ -68,10 +80,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $assets = (Get-ChildItem ./artifacts/release -File).FullName
-          $flags = if ($env:GITHUB_REF_NAME.Contains('-')) { @('--prerelease') } else { @('--latest') }
+          $channel = if ($env:RELEASE_TAG.Contains('-')) { '--prerelease' } else { '--latest' }
           $status = if ($env:SIGN -eq 'true') { 'Authenticode signed.' } else { 'Preview binaries have GitHub build provenance and checksums; Authenticode signing is not configured.' }
           $notes = "$(Get-Content docs/release.md -Raw)`n`n$status"
-          gh release create $env:GITHUB_REF_NAME --verify-tag --title "OverComplete $env:GITHUB_REF_NAME" --notes $notes @flags @assets
+          gh release create $env:RELEASE_TAG --verify-tag --title "OverComplete $env:RELEASE_TAG" --notes $notes $channel @assets
       - name: Publish signed module to the PowerShell Gallery
         if: env.GALLERY == 'true' && env.SIGN == 'true'
         env:
