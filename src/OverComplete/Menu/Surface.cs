@@ -7,10 +7,13 @@ namespace OverComplete.Menu;
 internal sealed class Surface(ReadLineBridge editor, Renderer renderer, string toggle, bool native) : IDisposable
 {
     private NativePopup? _popup = native ? NativePopup.Open() : null;
-    public Task? Pending => _popup == null ? renderer.Pending : _popup.Pending;
+    private readonly SelectionPreview _preview = new();
+    private string[]? _previous;
+    private Sixel? _lastImage;
+    public int MaxScroll => _popup?.MaxScroll ?? renderer.MaxScroll;
     public Wire.Reply? Wait(List<Task> work) => _popup?.Wait(editor, work);
     public void Fallback() { _popup?.Dispose(); _popup = null; }
-    private int _top, _left, _width, _height;
+    private int _top, _left, _width, _height, _room;
     private (int Left, int Top) _caret;
     private (int Width, int Height) _grid;
 
@@ -22,6 +25,8 @@ internal sealed class Surface(ReadLineBridge editor, Renderer renderer, string t
         // even though PSReadLine's initialY still describes the previous grid.
         // Retire the old frame and let PSReadLine establish a new edit origin.
         _height = 0;
+        _previous = null;
+        _lastImage = null;
         int height = Console.BufferHeight;
         int start = Math.Clamp(Math.Min(editor.PromptTop, Console.CursorTop), 0, height - 1);
         Console.SetCursorPosition(0, start);
@@ -29,11 +34,18 @@ internal sealed class Surface(ReadLineBridge editor, Renderer renderer, string t
         editor.RestorePrompt(start);
     }
 
-    public bool Show(Result result, int selected, int length, bool loading)
+    public bool Show(Result result, int selected, int length, List<Task> work, int inspect)
     {
+        bool loading = work.Count > 0;
+        result = _preview.Resolve(result, selected);
+        if (_preview.Pending is { } details) work.Add(details);
         if (_popup != null)
         {
-            if (_popup.Show(result, selected, renderer.Look, renderer.Media)) return true;
+            if (_popup.Show(result, selected, renderer.Look, renderer.Media, inspect))
+            {
+                if (_popup.Pending is { } image) work.Add(image);
+                return true;
+            }
             Fallback();
         }
         Reflow();
@@ -43,11 +55,12 @@ internal sealed class Surface(ReadLineBridge editor, Renderer renderer, string t
         int end = Math.Max(caret.Top, editor.EndRow(length));
         int rows = Math.Min(renderer.PreferredHeight, Math.Min(Console.WindowHeight - 1, height - (end - editor.PromptTop) - 1));
         if (editor.PromptTop < 0 || width < 28 || rows < 5) return false;
-        var lines = renderer.Draw(result, selected, width, rows, toggle, loading);
+        var lines = renderer.Draw(result, selected, width, rows, toggle, loading, inspect);
+        if (renderer.Pending is { } picture) work.Add(picture);
         if (lines.Length == 0) return false;
         int left = Math.Clamp(caret.Left - Cells.Width(result.Filter), 0, columns - width - 1);
-        if (_height != 0 && (_height != lines.Length || _left != left || _width != width || _caret != caret)) Clear();
         int scroll = Math.Max(0, end + lines.Length + 1 - height);
+        if (_height != 0 && (scroll > 0 || _left != left || _width != width || _caret.Top != caret.Top || _top != end + 1)) Clear();
         if (scroll > 0)
         {
             Console.SetCursorPosition(0, height - 1);
@@ -58,6 +71,7 @@ internal sealed class Surface(ReadLineBridge editor, Renderer renderer, string t
             Console.SetCursorPosition(caret.Left, caret.Top);
         }
         _caret = caret;
+        _room = columns - caret.Left;
         _grid = (columns, Console.WindowHeight);
         _top = end + 1;
         _left = left;
@@ -69,28 +83,50 @@ internal sealed class Surface(ReadLineBridge editor, Renderer renderer, string t
 
     private void Paint(string[]? lines)
     {
-        var output = new StringBuilder("\u001b7\x1b[?25l\x1b[0m");
-        output.Append($"\x1b[{_top - _caret.Top}B");
-        for (int row = 0; row < _height; row++)
+        var output = new StringBuilder();
+        int current = _caret.Top;
+        var graphic = lines == null ? null : renderer.Graphic;
+        bool sameGraphic = _lastImage == graphic, drawImage = !sameGraphic;
+        for (int row = 0; row < Math.Max(_height, _previous?.Length ?? 0); row++)
         {
-            if (row > 0) output.Append("\x1b[B");
-            output.Append($"\x1b[{_left + 1}G");
-            if (lines == null) output.Append($"\x1b[{_width}X");
-            else output.Append(lines[row]);
+            bool erase = lines == null || row >= lines.Length;
+            if (!erase && sameGraphic && _previous != null && row < _previous.Length && _previous[row] == lines![row]) continue;
+            output.Append($"\x1b[{_top + row - current}B\x1b[{_left + 1}G");
+            current = _top + row;
+            if (erase) output.Append($"\x1b[{_width}X");
+            else output.Append(lines![row]);
+            if (graphic != null && row >= graphic.Row && row < graphic.Row + graphic.Rows) drawImage = true;
         }
-        if (lines != null && renderer.Graphic is { } image)
+        if (drawImage && graphic is { } image)
         {
             output.Append($"\u001b8\u001b7\x1b[{_top - _caret.Top + image.Row}B\x1b[{_left + image.Column + 1}G");
             output.Append(image.Data);
         }
-        Console.Write(output.Append("\x1b[0m\u001b8\x1b[?25h").ToString());
+        _lastImage = graphic;
+        _previous = lines;
+        if (output.Length != 0) Console.Write("\u001b7\x1b[0m" + output + "\x1b[0m\u001b8");
+    }
+
+    public void BeforeInsert(bool atEnd)
+    {
+        // A wrap lets PSReadLine overwrite the old menu's first row. Clear it
+        // before that happens, accounting for wide characters and queued keys
+        // that SelfInsert can batch without updating the console cursor.
+        if (_height != 0 && (!atEnd || (_room -= 2) <= 0)) Clear();
     }
 
     public void Clear()
     {
         Reflow();
         if (_height == 0) return;
-        if (Console.GetCursorPosition() == _caret && _top + _height <= Console.BufferHeight) Paint(null);
+        var caret = Console.GetCursorPosition();
+        if (caret.Top < _top && _top + _height <= Console.BufferHeight)
+        {
+            _caret = caret;
+            Paint(null);
+        }
+        _previous = null;
+        _lastImage = null;
         _height = 0;
     }
     public void Dispose() { Fallback(); Clear(); }

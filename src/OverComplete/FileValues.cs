@@ -20,7 +20,8 @@ internal static class FileValues
             if (entry is DirectoryInfo)
                 items.Add(new(prefix + entry.Name + Path.DirectorySeparatorChar, "Directory", CompletionKind.Folder, AppendSpace: false, DirectoryPath: entry.FullName));
             else if (!folders && System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(mask, entry.Name, OperatingSystem.IsWindows()))
-                items.Add(new(prefix + entry.Name, $"{((FileInfo)entry).Length:N0} bytes", CompletionKind.File, Image: IsImage(entry.Extension) ? entry.FullName : null));
+                items.Add(new(prefix + entry.Name, $"{((FileInfo)entry).Length:N0} bytes", CompletionKind.File,
+                    Image: IsImage(entry.Extension) ? entry.FullName : null, LocalFile: entry.FullName));
         }
         return items.ToArray();
     }
@@ -32,15 +33,43 @@ internal static class FileValues
         {
             var directory = new DirectoryInfo(path);
             if (!directory.Exists || directory.Attributes.HasFlag(FileAttributes.ReparsePoint)) return null;
-            var entries = directory.EnumerateFileSystemInfos("*", Local).Take(33).ToArray();
+            var entries = directory.EnumerateFileSystemInfos("*", Local).Where(f => f.Name != ".git").Take(33).ToArray();
             string count = entries.Length switch { 0 => "Empty", 1 => "1 entry", 33 => "32+ entries", _ => $"{entries.Length} entries" };
-            string project = entries.Any(f => f.Extension is ".csproj" or ".slnx" or ".sln") ? ".NET  ·  " :
-                entries.Any(f => f.Name == "package.json") ? "Node.js  ·  " : entries.Any(f => f.Name == "Cargo.toml") ? "Rust  ·  " : "";
+            string? project = entries.Any(f => f is FileInfo && f.Extension.ToLowerInvariant() is ".csproj" or ".fsproj" or ".vbproj" or ".slnx" or ".sln") ? ".NET" :
+                entries.Any(f => f.Name == "package.json") ? "Node.js" : entries.Any(f => f.Name == "Cargo.toml") ? "Rust" :
+                entries.Any(f => f.Name == "pyproject.toml") ? "Python" : entries.Any(f => f.Name == "go.mod") ? "Go" : null;
+            string? git = GitHead(directory.FullName);
             var names = entries.OrderByDescending(f => f is DirectoryInfo).ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
-                .Take(6).Select(f => f is DirectoryInfo ? f.Name + "/" : f.Name);
-            return (project + count, string.Join("  ·  ", names) + (entries.Length > 6 ? " …" : ""));
+                .Take(9).Select(f => f is DirectoryInfo ? f.Name + "/" : f.Name).ToArray();
+            return (string.Join("  ·  ", new[] { git, project, count }.OfType<string>()),
+                string.Join("  ·  ", names.Take(8)) + (names.Length > 8 ? " …" : ""));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
+    }
+
+    // Read one local ref, never invoke git or follow worktree pointers for a preview.
+    private static string? GitHead(string directory)
+    {
+        var git = new DirectoryInfo(Path.Combine(directory, ".git"));
+        if (!git.Exists) return File.Exists(git.FullName) ? "Git worktree" : null;
+        try
+        {
+            if (!git.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            {
+                var head = new FileInfo(Path.Combine(git.FullName, "HEAD"));
+                if (head.Exists && !head.Attributes.HasFlag(FileAttributes.ReparsePoint) && head.Length <= 1024)
+                {
+                    using var input = head.OpenText();
+                    Span<char> data = stackalloc char[1024];
+                    var value = data[..input.ReadBlock(data)].Trim().ToString();
+                    const string prefix = "ref: refs/heads/";
+                    if (value.StartsWith(prefix, StringComparison.Ordinal)) return "Git · " + value[prefix.Length..];
+                    if (value.Length is 40 or 64 && value.All(char.IsAsciiHexDigit)) return "Git · detached " + value[..8];
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return "Git repository";
     }
 
     internal static bool IsImage(string extension) => extension.ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif";
@@ -62,7 +91,8 @@ internal static class FileValues
                         queue.Enqueue((d, item.Depth + 1));
                 }
                 else if (info.Extension.ToLowerInvariant() is ".sln" or ".slnx" or ".csproj" or ".fsproj" or ".vbproj")
-                    result.Add(new(Path.GetRelativePath(cwd, info.FullName), info.Extension.StartsWith(".sln", StringComparison.OrdinalIgnoreCase) ? "Solution" : "Project", CompletionKind.Project));
+                    result.Add(new(Path.GetRelativePath(cwd, info.FullName), info.Extension.StartsWith(".sln", StringComparison.OrdinalIgnoreCase) ? "Solution" : "Project",
+                        CompletionKind.Project, LocalFile: info.FullName));
             }
         }
         return result.ToArray();

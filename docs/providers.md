@@ -43,7 +43,7 @@ OverComplete snapshots PowerShell aliases on enable and catalog reload. After de
 Register-OverCompleteProvider visit {
     param($context)
     if ($context.Arguments -contains '--region') {
-        @{ Value='West Coast'; Description='California and Oregon'; Kind='Value' }
+        @{ Value='West Coast'; Description='California and Oregon'; Kind='Value'; Group='Regions' }
         'North'
     }
 }
@@ -51,7 +51,7 @@ Get-OverCompletion 'visit --region We'
 Unregister-OverCompleteProvider visit
 ```
 
-Ctrl+Space runs a provider once in the current runspace, then filters its results. A string, `Value`/`Description`/`Kind`/`Example` object, or `OverComplete.Suggestion` works. Return a **literal value**, not a quoted expression. The editor quotes it for PowerShell and rejects control characters. A provider receives `Command`, preceding `Arguments`, `Prefix`, `Directory` and UTF-16 `Cursor`. Keep callbacks fast: they are synchronous and run with your permissions. `-Force` replaces an existing provider. Registration lasts until removal or module unload. Automatic predictions do not execute these callbacks. `Get-OverCompletion -Native` also requests PowerShell's normal completion engine, including registered argument completers.
+Ctrl+Space runs a provider once in the current runspace, then filters its results. A string, an object with `Value` and optional `Description`, `Kind`, `Example`, `Group`, or an `OverComplete.Suggestion` works. `Group` sets a heading in the Clean layout. Return a **literal value**, not a quoted expression. The editor quotes it for PowerShell and rejects control characters. A provider receives `Command`, preceding `Arguments`, `Prefix`, `Directory` and UTF-16 `Cursor`. Keep callbacks fast: they are synchronous and run with your permissions. `-Force` replaces an existing provider. Registration lasts until removal or module unload. Automatic predictions do not execute these callbacks. `Get-OverCompletion -Native` also requests PowerShell's normal completion engine, including registered argument completers.
 
 ## .NET SDK
 
@@ -66,6 +66,10 @@ Get-OverCompletion 'visit --region w'
 ```
 
 Target .NET 8, reference the module's `lib/OverComplete.dll` without copying it and implement `ICompletionProvider.Complete(ProviderContext)` returning `IEnumerable<Suggestion>`. The first 512 emitted values are considered; at most 256 are displayed.
+
+```csharp
+yield return new Suggestion("dev", "Start the stack", CompletionKind.Script) { Group = "Development" };
+```
 
 ## Project-specific definitions
 

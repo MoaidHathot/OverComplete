@@ -1,6 +1,6 @@
 namespace OverComplete.Menu;
 
-public enum MenuStyle { Luxe, Neon, Minimal, Compact }
+public enum MenuStyle { Luxe, Neon, Minimal, Compact, Clean }
 public enum IconSet { Unicode, Minimal, NerdFont, Brand }
 public enum MenuDensity { Comfortable, Compact }
 public enum Scene { Skyline, Peaks, Coast, Orbit, None }
@@ -56,15 +56,13 @@ public sealed record Theme(string Name, string Group, Scene Art, int Panel, int 
     internal (string Glyph, int Color) Mark(CompletionItem item, IconSet icons)
     {
         if (item.Dangerous) return ("!", Warning);
-        var (symbol, nerd, color) = item.Kind switch
+        var (symbol, nerd) = Presentation.Glyph(item);
+        int color = item.Kind switch
         {
-            CompletionKind.Tool => ("◆", "\uf120", Highlight), CompletionKind.Command => ("›", "\uf489", Accent),
-            CompletionKind.Folder => ("▰", "\uf07b", Gold), CompletionKind.File => ("▪", "\uf15b", Secondary),
-            CompletionKind.Script => ("▶", "\uf04b", Accent), CompletionKind.Branch => ("⑂", "\ue725", Secondary),
-            CompletionKind.Option => ("⚑", "\uf024", Secondary), CompletionKind.Version => ("@", "\uf02b", Gold),
-            CompletionKind.Package => ("◇", "\uf487", Accent), CompletionKind.Project => ("◈", "\uf121", Gold),
-            CompletionKind.Container => ("▣", "\uf308", Highlight), CompletionKind.Instance => ("●", "\uf108", Highlight),
-            _ => ("·", "\uf111", Highlight)
+            CompletionKind.Command or CompletionKind.Script or CompletionKind.Package or CompletionKind.Instance => Accent,
+            CompletionKind.Folder or CompletionKind.Version or CompletionKind.Project => Gold,
+            CompletionKind.File or CompletionKind.Branch or CompletionKind.Option => Secondary,
+            _ => Highlight
         };
         if (icons == IconSet.Minimal) return ("·", Muted);
         if (icons == IconSet.Brand)

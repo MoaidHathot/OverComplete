@@ -105,19 +105,19 @@ public sealed class Extension : IExtension
                     return;
                 }
                 if (!Valid(frame)) return;
-                bool shown = await _dispatcher.InvokeAsync(() =>
+                int limit = await _dispatcher.InvokeAsync(() =>
                 {
-                    if (stop.IsCancellationRequested || _shell.FocusedTab is not { AcceptsInput: true } tab || tab.Id != id) return false;
+                    if (stop.IsCancellationRequested || _shell.FocusedTab is not { AcceptsInput: true } tab || tab.Id != id) return -1;
                     var anchor = TerminalAnchor.Focused();
-                    if (anchor == null) return false;
-                    if (_client != pipe) Dismiss();
+                    if (anchor == null) return -1;
+                    if (_client != pipe && _tab != id) Dismiss();
                     _client = pipe;
                     _tab = id;
                     _window ??= new SuggestionWindow();
                     return _window.Present(anchor, frame, reply => _ = Send(reply));
                 }, DispatcherPriority.Input, lifetime.Token);
-                await Send(new(frame.Revision, shown ? "ready" : "fallback"));
-                if (!shown) return;
+                await Send(new(frame.Revision, limit >= 0 ? "ready" : "fallback", limit));
+                if (limit < 0) return;
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -139,7 +139,10 @@ public sealed class Extension : IExtension
 
     private static bool Valid(Frame f) => f.Revision > 0 && f.Columns is > 0 and <= 10000 && f.Rows is > 0 and <= 10000 &&
         f.Left >= 0 && f.Left < f.Columns && f.Top >= 0 && f.Top < f.Rows && f.Items is { Length: > 0 and <= 12 } &&
-        f.Selected >= 0 && f.Selected < f.Items.Length && f.Items.All(row => row is { Label.Length: <= 768, Kind.Length: <= 40, Tag.Length: <= 768 }) &&
+        f.Selected >= 0 && f.Selected < f.Items.Length && f.Items.All(row => row is { Label.Length: <= 768, Kind.Length: <= 40, Tag.Length: <= 768,
+            Group.Length: <= 48, Glyph.Length: <= 40, Summary.Length: <= 160 }) &&
+        f.FullLabel is { Length: <= 4096 } && f.Inspect is >= -1 and <= 8192 && f.GroupSlots is >= 0 and <= 12 &&
+        f.First is >= 0 and <= 256 && f.Total is >= 0 and <= 256 && f.LabelColumns is >= 0 and <= 80 &&
         f.Context is { Length: <= 768 } && f.Detail is { Length: <= 768 } && f.Description is { Length: <= 768 } && f.Example is { Length: <= 768 } &&
         (f.Pixels == null || f.ImageWidth is > 0 and <= 220 && f.ImageHeight is > 0 and <= 88 && f.Pixels.Length == f.ImageWidth * f.ImageHeight * 4);
 

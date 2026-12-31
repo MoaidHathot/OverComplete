@@ -69,7 +69,9 @@ internal sealed class Engine(Catalog catalog)
         {
             if (!Input.SafeText(value.Value) || stop.IsCancellationRequested) return;
             var label = value.Label ?? value.Value;
-            var match = Ranking.Match(value.Value, filter);
+            var match = value.Kind == CompletionKind.Project
+                ? Ranking.Match(value.Value.Replace('\\', '/'), filter.Replace('\\', '/'))
+                : Ranking.Match(value.Value, filter);
             if (match < 0) return;
             int score = match + value.Priority + 20 * _usage.GetValueOrDefault((directory, context, label));
             if (policy.HistoryRanking && value.Kind is CompletionKind.Command or CompletionKind.Tool or CompletionKind.Option)
@@ -77,7 +79,8 @@ internal sealed class Engine(Catalog catalog)
             string text = lead + Input.Literal(value.Value, input.Quote);
             if (rows.TryGetValue(text, out var other) && other.Score >= score) return;
             rows[text] = new(label, text, value.Description, value.Kind, context, input.Start, input.Length,
-                score, value.Example, value.Image ?? node?.Image, value.Dangerous, value.AppendSpace, value.Tag, value.Detail, value.DirectoryPath);
+                score, value.Example, value.Image, value.Dangerous, value.AppendSpace, value.Tag, value.Detail, value.DirectoryPath)
+            { Group = value.Group, LocalFile = value.LocalFile };
         }
         Result Finish() => new(context, filter, rows.Values.OrderByDescending(i => i.Score)
             .ThenBy(i => i.Label, StringComparer.OrdinalIgnoreCase).Take(256).ToArray());
@@ -86,7 +89,7 @@ internal sealed class Engine(Catalog catalog)
         {
             context = "commands";
             foreach (var tool in scoped.Tools)
-                if (policy.Allows(tool.Name, manual)) Add(new(tool.Name, tool.About, CompletionKind.Tool, tool.Example, tool.Priority, tool.Image));
+                if (policy.Allows(tool.Name, manual)) Add(new(tool.Name, tool.About, CompletionKind.Tool, tool.Example, tool.Priority, tool.Image, Group: tool.Group));
             return Finish();
         }
 
@@ -153,15 +156,24 @@ internal sealed class Engine(Catalog catalog)
             var name = item.Names.MaxBy(n => Ranking.Match(n, filter) * 10 + (n.StartsWith("--", StringComparison.Ordinal) ? 1 : 0))!;
             var annotation = item.Args.Length == 0 ? "" : " " + string.Join(' ', item.Args.Select(a => $"<{a.Name}>"));
             var equals = item.EqualsValue && item.Args.Length > 0;
+            var aliases = string.Join(", ", item.Names.Where(n => n != name));
+            string detail = aliases.Length > 0 ? "Also: " + aliases : "";
+            if (item.Repeat) detail = detail.Length == 0 ? "Repeatable" : "Repeatable · " + detail;
+            if (item.Args.Any(a => a.Choices.Length > 0))
+            {
+                var choices = item.Args.SelectMany(a => a.Choices).Select(c => c.Name).Take(13).ToArray();
+                detail = "Values: " + string.Join(", ", choices.Take(12)) + (choices.Length > 12 ? " …" : "") + (detail.Length > 0 ? " · " + detail : "");
+            }
             Add(new(name + (equals ? "=" : ""), item.About, kind, item.Example, item.Priority + (kind == CompletionKind.Option ? -50 : 40),
-                item.Image, item.Dangerous, !equals, name + annotation, string.Join(", ", item.Names.Where(n => n != name))));
+                item.Image, item.Dangerous, !equals, name + annotation, aliases, detail, Group: item.Group));
         }
         if (!literal && pending == null)
         {
             if (positional == 0)
                 foreach (var command in node.Commands) Include(command, CompletionKind.Command);
-            foreach (var option in node.Options.Concat(inherited))
-                if (option.Repeat || !used.Contains(option)) Include(option, CompletionKind.Option);
+            if (filter.StartsWith('-') || !node.Args.Any(a => a.Values.Contains("make-targets")))
+                foreach (var option in node.Options.Concat(inherited))
+                    if (option.Repeat || !used.Contains(option)) Include(option, CompletionKind.Option);
         }
         var arg = pending != null ? pending.Args[argIndex] : positional < node.Args.Length ? node.Args[positional] :
             node.Args.LastOrDefault() is { Many: true } last ? last : null;

@@ -15,6 +15,7 @@ internal sealed class ReadLineBridge
     private readonly object _editor, _prediction;
     private readonly MethodInfo _read, _convert, _prepend, _disable, _redraw, _point, _get, _replace;
     private readonly FieldInfo _initialY, _y, _dispatch;
+    private readonly FieldInfo? _action;
     private readonly ICollection _queue;
     private readonly Action<ConsoleKeyInfo?, object?> _insert, _delete;
     private readonly Action<ConsoleKeyInfo?, object?> _invokePrompt;
@@ -28,6 +29,7 @@ internal sealed class ReadLineBridge
         _prepend = type.GetMethod("PrependQueuedKeys", Private)!;
         _queue = (ICollection)type.GetField("_queuedKeys", Private)!.GetValue(_editor)!;
         _dispatch = type.GetField("_dispatchTable", Private)!;
+        _action = type.GetNestedType("KeyHandler", BindingFlags.NonPublic)?.GetField("Action", Private | BindingFlags.Public);
         _prediction = type.GetField("_prediction", Private)!.GetValue(_editor)!;
         _disable = _prediction.GetType().GetMethod("DisableScoped", Private)!;
         _initialY = type.GetField("_initialY", Private)!;
@@ -61,12 +63,15 @@ internal sealed class ReadLineBridge
     public void Redraw() => _redraw.Invoke(_editor, null);
     public void RestorePrompt(int row) => _invokePrompt(null, row);
 
-    public (object Raw, ConsoleKeyInfo Key, bool Bound) Read()
+    public (object Raw, ConsoleKeyInfo Key, bool OtherBinding) Read(Action<ConsoleKeyInfo?, object?> trigger)
     {
         try
         {
             var raw = _read.Invoke(null, null)!;
-            return (raw, (ConsoleKeyInfo)_convert.Invoke(raw, null)!, ((IDictionary)_dispatch.GetValue(_editor)!).Contains(raw));
+            var binding = ((IDictionary)_dispatch.GetValue(_editor)!)[raw];
+            // Keep our own Space/-/@ keys inside the current menu instead of
+            // closing the pipe and invoking a new key handler on each one.
+            return (raw, (ConsoleKeyInfo)_convert.Invoke(raw, null)!, binding != null && !Equals(_action?.GetValue(binding), trigger));
         }
         catch (TargetInvocationException e) when (e.InnerException != null)
         {

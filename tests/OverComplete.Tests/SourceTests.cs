@@ -1,4 +1,5 @@
 using System.Text.Json;
+using OverComplete.Menu;
 
 namespace OverComplete.Tests;
 
@@ -49,6 +50,115 @@ public sealed class SourceTests : IDisposable
         Assert.Contains(".NET", info.Value.Detail);
         Assert.Contains("src/", info.Value.Contents);
         Assert.DoesNotContain("child.txt", info.Value.Contents);
+    }
+
+    [Fact]
+    public void RepositoryPreviewReadsOnlyTheLocalHead()
+    {
+        var git = Directory.CreateDirectory(Path.Combine(_root, ".git"));
+        string head = Path.Combine(git.FullName, "HEAD");
+        File.WriteAllText(head, "ref: refs/heads/features/cleanup\n");
+        File.WriteAllText(Path.Combine(_root, "package.json"), "{}");
+        var info = SelectionPreview.Inspect(_root, CompletionKind.Folder);
+        Assert.NotNull(info);
+        Assert.Contains("features/cleanup", info.Detail);
+        Assert.Contains("Node.js", info.Detail);
+        Assert.Equal("package.json", info.Description);
+        File.WriteAllText(head, new string('a', 40));
+        Assert.Contains("detached aaaaaaaa", FileValues.Describe(_root)!.Value.Detail);
+        git.Delete(true);
+        File.WriteAllText(git.FullName, "gitdir: ../elsewhere");
+        Assert.Contains("Git worktree", FileValues.Describe(_root)!.Value.Detail);
+    }
+
+    [Fact]
+    public async Task ProjectPreviewFollowsTheSelectionWithoutChangingTheRankedRowsOrQuotedEdit()
+    {
+        var root = Directory.CreateDirectory(Path.Combine(_root, "src", "My  apps"));
+        foreach (string app in new[] { "Client", "Server" })
+            File.WriteAllText(Path.Combine(root.FullName, app + ".csproj"), $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup><TargetFrameworks>net8.0;net10.0</TargetFrameworks><OutputType>Exe</OutputType><Description>{app}</Description></PropertyGroup>
+                  <ItemGroup><ProjectReference Include="Common.csproj"/><PackageReference Include="A"/><PackageReference Include="B"/></ItemGroup>
+                  <Import Project="does-not-exist.targets"/>
+                </Project>
+                """);
+        using var session = new Session(EngineTests.Specs);
+        const string line = "dotnet run --project src/M";
+        var result = new Result("dotnet run", "src/M", session.Complete(line, line.Length, _root));
+        Assert.Equal(2, result.Items.Length);
+        var preview = new SelectionPreview();
+        preview.Resolve(result, 0);
+        await preview.Pending!.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Same(result, preview.Resolve(result, 1));
+        await preview.Pending!.WaitAsync(TimeSpan.FromSeconds(5));
+        var item = preview.Resolve(result, 1).Items[1];
+        Assert.Contains("net8.0;net10.0", item.Detail);
+        Assert.Contains("Microsoft.NET.Sdk", item.Detail);
+        Assert.Equal("Server · 1 project reference · 2 packages", item.Description);
+        Assert.Equal("dotnet run --project '" + Path.Combine("src", "My  apps", "Server.csproj") + "'", item.Apply(line));
+        Assert.StartsWith("Client", preview.Resolve(result, 0).Items[0].Description);
+        Assert.Null(preview.Pending);
+        Assert.All(result.Items, row => Assert.Equal("Project", row.Description));
+    }
+
+    [Fact]
+    public void ProjectInspectionHasABoundedDataOnlyFallback()
+    {
+        var path = Path.Combine(_root, "example.csproj");
+        File.WriteAllText(path, """<!DOCTYPE Project [<!ENTITY value "ignore-me">]><Project><PropertyGroup><Description>&value;</Description></PropertyGroup></Project>""");
+        Assert.Null(SelectionPreview.Inspect(path, CompletionKind.Project));
+        File.WriteAllText(path, "<Project>" + new string(' ', 262144) + "</Project>");
+        Assert.Contains("bytes", SelectionPreview.Inspect(path, CompletionKind.Project)!.Detail);
+        path = Path.Combine(_root, "example.slnx");
+        File.WriteAllText(path, """<Solution><Folder Name="/src/"><Project Path="A.csproj"/></Folder></Solution>""");
+        Assert.StartsWith("1 project · ", SelectionPreview.Inspect(path, CompletionKind.Project)!.Description);
+    }
+
+    [Fact]
+    public void MakeListsLiteralTargetsWithSectionsAndHelpOnly()
+    {
+        File.WriteAllText(Path.Combine(_root, "Makefile"), """
+            .PHONY: dev test
+            ##@ Development
+            dev: setup ## Start the app
+            ##@ Tests
+            ## Run tests
+            test test-e2e: setup
+            include unknown.mk
+            $(DYNAMIC):
+            %.o: %.c
+            NAME := reserved:value
+            FOO = fake: assignment
+            define macro
+            private:
+            endef
+            """ + "\n\tignored: recipe\n");
+        using var session = new Session(EngineTests.Specs);
+        CompletionItem[] Complete(string line) => session.Complete(line, line.Length, _root);
+        var rows = Complete("make ");
+        Assert.Equal(["dev", "test", "test-e2e"], rows.Select(r => r.Label));
+        Assert.Equal("Development", rows[0].Group);
+        Assert.Equal("Start the app", rows[0].Description);
+        Assert.Equal("Tests", rows[1].Group);
+        Assert.Equal("Run tests", rows[2].Description);
+        Assert.Equal("test-e2e", Assert.Single(Complete("make test te")).InsertText);
+        Assert.Contains(Complete("make --"), row => row.InsertText == "--dry-run");
+        Assert.Empty(Complete("make -f another.mk "));
+    }
+
+    [Fact]
+    public void SpecGroupsAndImagesBelongToTheMatchingEntry()
+    {
+        File.WriteAllText(Path.Combine(_root, "ops.json"), """
+            {"name":"ops","image":"root.png","commands":{"build":{"image":"build.png","group":"Compile"},"deploy":{"group":"Release"}}}
+            """);
+        File.WriteAllText(Path.Combine(_root, "updates.json"), """{"name":"ops","commands":{"build":{"about":"Build an image"}}}""");
+        var rows = new Engine(Catalog.Load(_root)).Query("ops ", 4, _root).Items;
+        Assert.Equal("Compile", rows[0].Group);
+        Assert.Equal(Path.Combine(_root, "build.png"), rows[0].Image);
+        Assert.Equal("Release", rows[1].Group);
+        Assert.Null(rows[1].Image);
     }
 
     [Fact]

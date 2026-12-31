@@ -28,10 +28,14 @@ DCS = re.compile(r'\x1bP[0-9;]*q.*?\x1b\\', re.DOTALL)
 
 
 def rgb(value, fallback):
+    if value == 'brightblack':
+        return '#919bad'
     return '#' + value if re.fullmatch('[a-fA-F0-9]{6}', value) else fallback
 
 
 def render(vt, cols, rows, padding=18):
+    # pyte ignores the SGR faint attribute used by the borderless layout.
+    vt = vt.replace('\x1b[2m', '\x1b[38;2;153;164;184m')
     screen = pyte.Screen(cols + 1, rows)
     stream = pyte.Stream(screen)
     start = 0
@@ -52,7 +56,7 @@ def render(vt, cols, rows, padding=18):
             if cell.data == '▀':
                 draw.rectangle((left, top, left + W - 1, top + H // 2 - 1), fg)
             elif cell.data != ' ':
-                font = SYMBOL if cell.data in '⑂⚑◈▰▣' else BOLD if cell.bold else REGULAR
+                font = SYMBOL if cell.data in '⑂⚑◈▰▣▷○⬡↗✓' else BOLD if cell.bold else REGULAR
                 draw.text((left + W / 2, top + H / 2 - 1), cell.data, fill=fg, font=font, anchor='mm')
     for x, y, payload in rasters:
         data = subprocess.run(['magick', 'sixel:-', 'png:-'], input=payload.encode('ascii'), capture_output=True, check=True)
@@ -60,6 +64,42 @@ def render(vt, cols, rows, padding=18):
             scaled = pic.resize((round(pic.width * W / 10), round(pic.height * H / 20)), Image.Resampling.LANCZOS)
             result.paste(scaled, (padding + x * W, padding + y * H))
     return result
+
+
+def capture_menus():
+    """Replay the live, unmodified terminal menus in a disposable project."""
+    sys.path.insert(0, str(ROOT / 'tests'))
+    from terminal import Terminal, DOWN
+    with tempfile.TemporaryDirectory() as home:
+        project = Path(home)
+        (project / 'Makefile').write_text('##@ Development\ndev: ## Start the stack with hot reload\n'
+                                        'dev-down: ## Stop the stack\nlint: ## Run the linters\n'
+                                        '##@ Tests\ntest: ## Run unit tests\ntest-e2e: ## Run end-to-end tests\n'
+                                        '##@ Release\nbuild: ## Build the production image\ndeploy: ## Deploy to production\n')
+        parent = project / 'src/Northwind.Commerce/Services'
+        for service in ('Gateway', 'Inventory', 'Orders', 'Reporting', 'Shipping'):
+            (parent / service).mkdir(parents=True)
+            (parent / service / f'Northwind.Commerce.{service}.Api.csproj').write_text(
+                '<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFramework>net10.0</TargetFramework>'
+                f'<OutputType>Exe</OutputType><Description>{service} service</Description></PropertyGroup>'
+                '<ItemGroup><ProjectReference Include="Shared.csproj"/><PackageReference Include="Quartz"/></ItemGroup></Project>')
+        for slug, command, expected, width in [('menu', 'dnx OverShell -- --up', 'Replace the UI', 112),
+                                               ('projects', 'dotnet run --project src', 'Orders service', 112),
+                                               ('clean', 'make ', '1/7', 98)]:
+            if slug == 'clean':
+                (project / 'appearance.json').write_text(json.dumps(dict(theme='Midnight', style='Clean')))
+            term = Terminal(home, width=width, height=22, demo=True, cwd=home)
+            try:
+                term.key(command)
+                if slug == 'projects':
+                    term.wait('Gateway service')
+                    term.key(DOWN * 2)
+                term.wait(expected)
+                term.wait('F1')
+                last = max(i for i, row in enumerate(term.screen.display) if row.strip())
+                render(term.received, width - 1, last + 1).save(OUT / (slug + '.png'))
+            finally:
+                term.close()
 
 
 def capture_studio():
@@ -90,9 +130,10 @@ def main():
         $frames = foreach ($scale in $true,$false) {
             Enable-OverComplete -Sixel:$scale
             foreach ($theme in Get-OverCompleteTheme) {
-                $styles = if ($theme.Name -eq 'Afterparty') { 'Luxe','Neon','Compact','Minimal' } else { 'Luxe' }
+                $styles = if ($theme.Name -eq 'Afterparty') { 'Luxe','Neon','Compact','Minimal','Clean' } else { 'Luxe' }
                 foreach ($style in $styles) {
-                    $lines = Show-OverCompleteTheme $theme.Name -Style $style -Preview
+                    $sample = if ($style -eq 'Clean') { 'Make' } else { 'Git' }
+                    $lines = Show-OverCompleteTheme $theme.Name -Style $style -Sample $sample -Preview
                     [pscustomobject]@{ name=$theme.Name; style=$style; sixel=$scale; lines=$lines; accent=$theme.Accent }
                 }
             }
@@ -112,7 +153,7 @@ def main():
         slug = name.lower().replace(' ', '-')
         if style != 'Luxe':
             slug += '-' + style.lower()
-        width = {'Compact': 78, 'Minimal': 86}.get(style, 104)
+        width = {'Clean': 94, 'Compact': 78, 'Minimal': 86}.get(style, 104)
         image = render('\r\n'.join(frame['lines']), width, len(frame['lines']))
         if not frame['sixel']:
             slug += '-cells'
@@ -125,6 +166,8 @@ def main():
         image.save(OUT / (slug + '.png'))
     sheet.save(OUT / 'collection.png')
     print(f'{len(frames)} actual frames and {i} theme cards in {OUT}')
+    if '--menus' in sys.argv:
+        capture_menus()
     if '--studio' in sys.argv:
         capture_studio()
 

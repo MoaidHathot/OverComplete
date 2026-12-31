@@ -7,16 +7,95 @@ namespace OverComplete.Menu;
 // or imported spec supply escape sequences to the terminal.
 internal static class Cells
 {
-    internal static string Clean(string? value)
+    // Paths and names can contain consecutive spaces. Preserve them, but never
+    // allow embedded terminal control sequences (including in native labels).
+    public static string Label(string? value)
     {
         if (string.IsNullOrEmpty(value)) return "";
-        var text = new StringBuilder(Math.Min(value.Length, 768));
+        var text = new StringBuilder(Math.Min(value.Length, 4096));
+        foreach (var rune in value.EnumerateRunes())
+        {
+            if (text.Length + rune.Utf16SequenceLength > 4096) break;
+            if (Rune.IsControl(rune) || rune.Value is 0x2028 or 0x2029) text.Append(' ');
+            else if (Rune.GetUnicodeCategory(rune) != UnicodeCategory.Format || rune.Value == 0x200D) text.Append(rune);
+        }
+        return text.ToString();
+    }
+
+    public static string FitEnd(string value, int columns)
+    {
+        if (columns < 2 || Width(value) <= columns) return Fit(value, columns);
+        var offsets = StringInfo.ParseCombiningCharacters(value);
+        int used = 1, start = value.Length;
+        for (int i = offsets.Length - 1; i >= 0; i--)
+        {
+            int cells = Columns(value.AsSpan(offsets[i], start - offsets[i]));
+            if (used + cells > columns) break;
+            start = offsets[i];
+            used += cells;
+        }
+        return "…" + value[start..] + new string(' ', columns - used);
+    }
+
+    // Prefer whole components: src/…/Service.csproj instead of …rce/Service.csproj.
+    // If even the leaf is too wide, keep its distinctive end and extension.
+    public static string FitPath(string value, int columns)
+    {
+        if (Width(value) <= columns) return Fit(value, columns);
+        int start = value.AsSpan().TrimEnd("/\\").LastIndexOfAny('/', '\\');
+        if (start < 0) return FitEnd(value, columns);
+        if (Width(value.AsSpan(start + 1)) == columns) return value[(start + 1)..];
+        if (Width(value.AsSpan(start)) >= columns) return FitEnd(value, columns);
+        int room = columns - 1 - Width(value.AsSpan(start));
+        while (start > 0)
+        {
+            int prior = value.AsSpan(0, start).LastIndexOfAny('/', '\\');
+            if (prior < 0) break;
+            int size = Width(value.AsSpan(prior, start - prior));
+            if (size > room) break;
+            room -= size;
+            start = prior;
+        }
+        int prefix = value.AsSpan(0, start).IndexOfAny('/', '\\') + 1;
+        if (Width(value.AsSpan(0, prefix)) > room) prefix = 0;
+        return Fit(value[..prefix] + "…" + value[start..], columns);
+    }
+
+    // No word-based ellipsis here: a single filename can be much longer than
+    // the available width. Preserve every grapheme, including path separators.
+    public static IEnumerable<string> Split(string text, int columns, bool path = false)
+    {
+        if (columns < 2) throw new ArgumentOutOfRangeException(nameof(columns));
+        int start = 0, used = 0, boundary = 0;
+        for (int pos = 0; pos < text.Length;)
+        {
+            int count = StringInfo.GetNextTextElementLength(text.AsSpan(pos));
+            int cells = Columns(text.AsSpan(pos, count));
+            if (used + cells > columns)
+            {
+                int end = boundary > start ? boundary : pos;
+                yield return text[start..end];
+                start = pos = end;
+                used = 0;
+                continue;
+            }
+            if (path && text[pos] is '/' or '\\') boundary = pos + count;
+            pos += count;
+            used += cells;
+        }
+        if (start < text.Length) yield return text[start..];
+    }
+
+    internal static string Clean(string? value, int limit = 768)
+    {
+        if (string.IsNullOrEmpty(value)) return "";
+        var text = new StringBuilder(Math.Min(value.Length, limit));
         bool space = false;
         foreach (var rune in value.EnumerateRunes())
         {
-            if (text.Length >= 768) break;
             if (Rune.IsWhiteSpace(rune) || Rune.IsControl(rune)) { space = text.Length != 0; continue; }
             if (Rune.GetUnicodeCategory(rune) == UnicodeCategory.Format && rune.Value != 0x200D) continue;
+            if (text.Length + (space ? 1 : 0) + rune.Utf16SequenceLength > limit) break;
             if (space) text.Append(' ');
             space = false;
             text.Append(rune);

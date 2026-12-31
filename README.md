@@ -2,13 +2,25 @@
 
 **Find the next argument without leaving your PowerShell prompt.** Type `git ch`, `npm run ` or `dnx OverShell -- --up` to see matching commands, live values, flags, and examples. Use the arrow keys to explore, Tab to insert, or **F7 to switch it off**.
 
-![Afterparty: Git branch completions beside a neon skyline and commit details](docs/afterparty.png)
+![Clean layout in PowerShell: Makefile targets grouped under Development, Tests and Release](docs/clean.png)
 
 **[Download preview](https://github.com/MoaidHathot/OverComplete/releases/tag/v1.0.0-preview1)** · [Watch it work](https://moaidhathot.github.io/OverComplete/#demo) · [Try the theme gallery](https://moaidhathot.github.io/OverComplete/#themes) · [Setup and providers](docs/providers.md) · [OverShell extension](docs/overshell.md)
 
 OverComplete is a PowerShell module with a .NET engine. It draws directly in the terminal with VT colors and Unicode. There is no background service, account, or required terminal extension. Tested on Windows with PowerShell 7.6 and interactive PSReadLine 2.2.0 and 2.4.5 via ConPTY.
 
 ## Try it
+
+**On `main`:** The Clean layout, F1 inspector, Makefile targets and updated OverShell popup are newer than the preview 1 ZIP. From a source checkout, run `./build.ps1` and, in a fresh `pwsh`, try:
+
+```powershell
+Import-Module ./artifacts/OverComplete/OverComplete.psd1
+Show-OverCompleteTheme Midnight -Style Clean -Sample Make -Preview
+Set-OverCompleteTheme Midnight -Style Clean -SessionOnly
+```
+
+Omit `-SessionOnly` to save your choice. For the floating popup, [build and install the matching extension](docs/overshell.md#developing).
+
+### Released preview
 
 Use **PowerShell 7.4+** (`pwsh`), PSReadLine 2.2+ and a true-color terminal such as Windows Terminal or OverShell. Extract the [module ZIP](https://github.com/MoaidHathot/OverComplete/releases/download/v1.0.0-preview1/OverComplete-1.0.0-preview1.zip). In a fresh PowerShell session, from the directory containing the extracted `OverComplete` folder:
 
@@ -20,7 +32,9 @@ Show-OverCompleteTheme
 
 Setup is optional. It matches installed tools to a pinned index of over 900 Figxit definitions, bundled providers and local Carapace completions. Type to filter, Space to select, Enter to configure. Only select **Generate** for tools whose help command you trust. `Initialize-OverComplete -List -NoHistory` inspects coverage without changing anything.
 
-No SDK is needed for the ZIP. For a source checkout, run `./build.ps1` and import `./artifacts/OverComplete/OverComplete.psd1`. To load on every startup, put just the `Import-Module` line with an **absolute path** at the end of `$PROFILE`, after configuring PSReadLine. For an update, close sessions using the old binary and replace the extracted folder. To uninstall, remove the import and delete that folder.
+No SDK is needed for the ZIP. To load on every startup, put just the `Import-Module` line with an **absolute path** at the end of `$PROFILE`, after configuring PSReadLine. For an update, close sessions using the old binary and replace the extracted folder. To uninstall, remove the import and delete that folder.
+
+## At the prompt
 
 Try these at the prompt. The space at the end matters:
 
@@ -29,8 +43,9 @@ Try these at the prompt. The space at the end matters:
 | `git ch` | Checkout, cherry-pick and other matches |
 | `git switch ` | Local and remote branches in this repository |
 | `npm run ` | Scripts from the nearest `package.json` |
+| `make ` | Local Makefile targets, `##` help and `##@` sections |
 | `dotnet build -c ` | Configuration values |
-| `dotnet run --project ` | Solutions and projects below the working directory |
+| `dotnet run --project src` | Project paths, frameworks, SDK and reference counts |
 | `dnx ` or `dnx OverShell@` | Tools from a local manifest and NuGet cache, or cached versions |
 | `dnx OverShell -- --instance ` | `main` and live workspace names from the extension or the local CLI |
 | `overshell wait ` | Other accessible terminals in this workspace, with the extension |
@@ -39,9 +54,11 @@ Try these at the prompt. The space at the end matters:
 
 ![OverComplete showing upgrade options after the DNX separator](docs/menu.png)
 
+Long paths keep the filename visible in the list. The details pane wraps the selected path and shows local information such as the project's target frameworks or a directory's Git branch, entry count and contents. Press **F1** to read a long entry at full menu width, even in a small split.
+
 ## A native popup in OverShell
 
-![A WPF popup captured from a running OverShell 0.18 instance](docs/native.png)
+![The OverShell popup showing distinct project filenames, a wrapped path and .NET metadata](docs/native.png)
 
 The [optional OverShell extension](docs/overshell.md) adds a floating, mouse-enabled popup beside the caret. Click to insert, scroll to browse, and keep typing in the terminal. Install it separately with the extension ZIP's `Install.ps1`. The PowerShell module automatically uses the terminal renderer when the extension is unavailable.
 
@@ -52,9 +69,10 @@ The [optional OverShell extension](docs/overshell.md) adds a floating, mouse-ena
 | **F7** | Pause or resume in this session, including from an open menu. |
 | **Ctrl+Space** | Request suggestions explicitly, including in the middle of a line. |
 | **↑ / ↓**, **PgUp / PgDn** | Browse suggestions. Typing filters the list. |
+| **F1** | Inspect the selected entry. Arrows and page keys scroll the details. F1 or Esc returns to the same selection. |
 | **Tab** | Insert the selection and continue to the next argument when applicable. |
-| **Enter** | After navigating, or in a manually opened menu, insert only. In an automatic menu with no navigation, submit the line exactly as typed. |
-| **Esc** | Dismiss the menu and keep the edit. |
+| **Enter** | After navigating, in the inspector, or in a manually opened menu, insert only. In an automatic list with no navigation, submit the line exactly as typed. |
+| **Esc** | Return from details, or dismiss the list and keep the edit. |
 
 Space, `-` and `@` open the menu for recognized commands. Outside the menu, Tab keeps its normal PSReadLine behavior. Whole-line predictions can appear alongside history when plugin prediction is enabled. Existing custom bindings take precedence.
 
@@ -86,9 +104,9 @@ Enable-OverComplete -Manual -NoPredictor   # explicit menu only
 Enable-OverComplete -Manual:$false -NoPredictor:$false
 ```
 
-Mix **Luxe**, **Neon**, **Minimal** or **Compact** with any palette. [Import a Windows Terminal scheme or design a theme](docs/appearance.md). Changing colors while paused keeps the session paused. If F7 is already assigned, select a free key with `-ToggleKey`.
+Mix **Luxe**, **Neon**, **Minimal**, **Compact** or **Clean** with any palette. [Import a Windows Terminal scheme or design a theme](docs/appearance.md). Changing colors while paused keeps the session paused. If F7 is already assigned, select a free key with `-ToggleKey`.
 
-The wide layout shows artwork, local files, NuGet package icons and spec images (PNG, JPEG, GIF first frame, BMP). It uses true-color half blocks by default. On recent Windows Terminal or OverShell builds, run **`Enable-OverComplete -Sixel`** before opening the studio for the high-resolution artwork shown above. Use `-Sixel:$false` for cells or `-NoMedia` for text. Narrow windows switch to a compact layout.
+Live menus show an image only when it belongs to the selection: a local image, NuGet package icon or an image attached to that entry in a spec. The illustrated landscapes are for Theme Studio and gallery previews. Wide terminal menus use true-color half blocks by default. Use `Enable-OverComplete -Sixel` for higher resolution in supported terminals or `-NoMedia` for text. Folder and project information works in text mode too.
 
 ![Orchid theme and an OverShell package icon read from the local NuGet cache](docs/media.png)
 
@@ -117,7 +135,7 @@ Import-OverCompleteSpec ./mytool.json         # local data-only spec
 Enable-OverComplete -Carapace                 # optional fallback on explicit requests
 ```
 
-Seven curated starter definitions ship in [specs](specs). Generated or imported files overlay those definitions and reload immediately. `Update-OverCompleteSpec -List` shows refresh candidates. Read the [spec guide](docs/specs.md) and [provider SDK](docs/providers.md) to add PowerShell, compiled .NET, or project-specific completions.
+Eight curated starter definitions ship in [specs](specs). Generated or imported files overlay those definitions and reload immediately. `Update-OverCompleteSpec -List` shows refresh candidates. Read the [spec guide](docs/specs.md) and [provider SDK](docs/providers.md) to add PowerShell, compiled .NET, or project-specific completions.
 
 ## Behavior and compatibility
 
@@ -144,6 +162,6 @@ python ./tests/terminal.py
 python ./tests/terminal.py --inbox
 ```
 
-The terminal tests drive real PowerShell processes. Screenshots replay captured ConPTY output and the preview command's demo data using Cascadia Mono. To generate comparison sheets and PNGs of every palette on Windows, install Pillow and ImageMagick alongside the terminal test dependencies and run `python ./tools/render_gallery.py --studio`. Results go to `artifacts/previews`.
+The terminal tests drive real PowerShell processes. Screenshots replay captured ConPTY output and the preview command's demo data using Cascadia Mono. To capture the menus, studio and palette comparison sheets on Windows, install Pillow and ImageMagick alongside the terminal test dependencies and run `python ./tools/render_gallery.py --menus --studio`. Results go to `artifacts/previews`.
 
 MIT · [License](LICENSE) · [Acknowledgements](docs/credits.md)

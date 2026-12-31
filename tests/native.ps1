@@ -13,6 +13,31 @@ foreach ($project in 'extension/OverComplete.OverShell.csproj','tests/OverShellF
 $name = 'oc-' + [guid]::NewGuid().ToString('N')
 $folder = [IO.Directory]::CreateDirectory("$root/artifacts/$name").FullName
 foreach ($sub in 'config','state','specs') { [void][IO.Directory]::CreateDirectory("$folder/$sub") }
+$long = 'src/Features/Operations and Reporting/BackOfficeHost/Northwind.Reporting.Pipeline.Worker'
+foreach ($n in 0..13) {
+    $path = "$folder/$long$($n.ToString('00')).csproj"
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
+    $about = "Processes jobs from queue $($n.ToString('00'))."
+    if ($n % 2) { $about += ' This is a long project description that will overflow the details pane.' * 9 }
+    [IO.File]::WriteAllText($path, @"
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><Description>$about</Description></PropertyGroup>
+  <ItemGroup><ProjectReference Include="Core.csproj"/><PackageReference Include="Quartz"/></ItemGroup>
+</Project>
+"@)
+}
+[IO.File]::WriteAllText("$folder/Makefile", @'
+##@ Development
+dev: ## Start the stack with hot reload
+dev-down: ## Stop the stack
+lint: ## Run the linters
+##@ Tests
+test: ## Run unit tests
+test-e2e: ## Run end-to-end tests
+##@ Release
+build: ## Build the production image
+deploy: ## Deploy to production
+'@)
 $settings = @{
     session = @{ onWindowClose='terminate'; confirmCloseWithAgents=$false; confirmCloseBusyTabs=$false }
     protocol = @{register=$false}; compatibility=@{reloadEnvironmentVariables=$false}
@@ -23,12 +48,20 @@ $settings = @{
     }
 }
 [IO.File]::WriteAllText("$folder/config/settings.jsonc", ($settings | ConvertTo-Json -Depth 8))
-[IO.File]::WriteAllText("$folder/specs/ocfixture.json", '{"name":"ocfixture","commands":{"build":{"about":"Build the application"},"format":{"about":"Format source files"},"release":{"about":"Package a new **preview** in `artifacts`","example":"ocfixture release"},"test":{"about":"Run tests"}}}')
+$fixture = @{name='ocfixture'; commands=@{
+    build=@{about='Build the application'}; format=@{about='Format source files'}
+    release=@{about='Package a new **preview** in `artifacts`'; example='ocfixture release'}
+    test=@{about='Run the regression suite. ' * 28}
+}}
+[IO.File]::WriteAllText("$folder/specs/ocfixture.json", ($fixture | ConvertTo-Json -Depth 4))
 $code = @'
 $ErrorActionPreference='Stop'
 try {
     $env:OVERCOMPLETE_HOME='__temp__'
+    Set-Location -LiteralPath $env:OVERCOMPLETE_HOME
     Set-PSReadLineOption -HistorySaveStyle SaveNothing -HistorySavePath "$env:OVERCOMPLETE_HOME/history.txt"
+    Set-PSReadLineKeyHandler -Chord F6 -Function CancelLine
+    function global:prompt { 'test> ' }
     function global:ocfixture([string]$word) { [IO.File]::WriteAllText("$env:OVERCOMPLETE_HOME/answer", $word) }
     Import-Module '__root__/artifacts/OverComplete/OverComplete.psd1'
     [IO.File]::WriteAllText("$env:OVERCOMPLETE_HOME/ready", ($env:OVERSHELL_TAB_ID + ' ' + (Get-OverCompleteStatus | ConvertTo-Json -Compress)))
@@ -47,11 +80,11 @@ try {
     $child=[OverShellSelfTest.Desktop]::Start($name,$exe,@('--no-detach','--host',$name,'--fresh'),$envs)
     $process=[Diagnostics.Process]::GetProcessById($child)
     $clock=[Diagnostics.Stopwatch]::StartNew()
-    while ($clock.Elapsed.TotalSeconds -lt 25 -and !$process.HasExited) {
+    while ($clock.Elapsed.TotalSeconds -lt 40 -and !$process.HasExited) {
         if (Test-Path "$folder/fail") { throw [IO.File]::ReadAllText("$folder/fail") }
         if (Test-Path "$folder/pass") {
-            Copy-Item "$folder/native.png" "$root/artifacts/native.png" -Force
-            Write-Host 'PASS: OverShell private desktop, native WPF popup, retained focus, mouse selection and PowerShell execution boundary'
+            Copy-Item "$folder/native*.png" "$root/artifacts/" -Force
+            Write-Host 'PASS: OverShell focus, mouse acceptance, execution boundary, stable project navigation, Clean groups and F1 scrolling'
             return
         }
         Start-Sleep -Milliseconds 120

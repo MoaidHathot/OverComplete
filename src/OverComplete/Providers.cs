@@ -4,7 +4,10 @@ using System.Management.Automation;
 namespace OverComplete;
 
 public sealed record ProviderContext(string Command, IReadOnlyList<string> Arguments, string Prefix, string Directory, int Cursor);
-public sealed record Suggestion(string Value, string Description = "", CompletionKind Kind = CompletionKind.Value, string Example = "");
+public sealed record Suggestion(string Value, string Description = "", CompletionKind Kind = CompletionKind.Value, string Example = "")
+{
+    public string Group { get; init; } = "";
+}
 
 /// <summary>Called synchronously once per explicit request on the foreground runspace.</summary>
 public interface ICompletionProvider
@@ -39,7 +42,7 @@ public sealed class ProviderRegistry
             int match = Ranking.Match(suggestion.Value, input.Prefix);
             if (match < 0) continue;
             rows.Add(new(suggestion.Value, Input.Literal(suggestion.Value, input.Quote), suggestion.Description, suggestion.Kind,
-                input.Tool, input.Start, input.Length, match + 100, suggestion.Example));
+                input.Tool, input.Start, input.Length, match + 100, suggestion.Example) { Group = suggestion.Group });
         }
         return rows.OrderByDescending(r => r.Score).Take(256).ToArray();
     }
@@ -50,6 +53,6 @@ public sealed class ProviderRegistry
         if (obj?.BaseObject is string name) return new(name);
         if (obj == null) return null;
         string Get(string key) => (obj.BaseObject is IDictionary map ? map[key] : obj.Properties[key]?.Value)?.ToString() ?? "";
-        return new(Get("Value"), Get("Description"), Enum.TryParse<CompletionKind>(Get("Kind"), true, out var k) ? k : CompletionKind.Value, Get("Example"));
+        return new(Get("Value"), Get("Description"), Enum.TryParse<CompletionKind>(Get("Kind"), true, out var k) ? k : CompletionKind.Value, Get("Example")) { Group = Get("Group") };
     }
 }

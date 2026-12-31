@@ -24,16 +24,39 @@ public sealed class Editor
         _sixel = sixel;
         _renderer = new(appearance, media, sixel);
         _toggle = toggle;
-        Automatic = (key, argument) =>
-        {
-            // Always perform the edit, even if there are no matches or the menu fails.
-            _reader.Insert(key, argument);
-            Start(false);
-        };
-        Open = (_, _) => Start(true);
+        Automatic = Trigger;
+        Open = (_, _) => Start(true, false);
     }
 
-    private void Start(bool manual)
+    private void Trigger(ConsoleKeyInfo? key, object? argument)
+    {
+        // SelfInsert normally paints PSReadLine ListView. Suppress that *before*
+        // inserting a trigger with matches, rather than flashing a second menu.
+        IDisposable? hidden = null;
+        try
+        {
+            var (line, cursor) = _reader.Buffer();
+            var path = _environment.SessionState.Path.CurrentLocation;
+            if (key.HasValue && argument == null && cursor == line.Length && !line.Contains('\n') && path.Provider.Name == "FileSystem")
+            {
+                string after = line + key.Value.KeyChar;
+                if (_session.Allows(after, after.Length, false, path.ProviderPath))
+                {
+                    var tasks = new List<Task>();
+                    var result = _session.Query(after, after.Length, path.ProviderPath, false, tasks);
+                    if (result.Items.Length > 0 || tasks.Count > 0) hidden = _reader.HidePredictions();
+                }
+            }
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { _session.LastError = e.GetBaseException().Message; }
+        using (hidden)
+        {
+            _reader.Insert(key, argument);
+            if (hidden != null) Start(false, true);
+        }
+    }
+
+    private void Start(bool manual, bool alreadyHidden)
     {
         if (Console.IsInputRedirected || Console.IsOutputRedirected) return;
         try
@@ -43,14 +66,8 @@ public sealed class Editor
             var path = _environment.SessionState.Path.CurrentLocation;
             if (path.Provider.Name != "FileSystem") return;
             if (!manual && buffer.Cursor != buffer.Line.Length || !_session.Allows(buffer.Line, buffer.Cursor, manual, path.ProviderPath)) return;
-            if (!manual)
-            {
-                var loading = new List<Task>();
-                var first = _session.Query(buffer.Line, buffer.Cursor, path.ProviderPath, false, loading);
-                if (first.Items.Length == 0 && loading.Count == 0) return;
-            }
-            using var hidden = _reader.HidePredictions();
-            _reader.Redraw();
+            using var hidden = alreadyHidden ? null : _reader.HidePredictions();
+            if (!alreadyHidden) _reader.Redraw();
             using var surface = new Surface(_reader, _renderer, _toggle, _session.Policy.NativePopup);
             Run(path.ProviderPath, manual, surface);
         }
@@ -68,26 +85,37 @@ public sealed class Editor
         NativeMatches? native = null;
         NativeMatches? providers = null;
         bool initial = true;
+        int inspect = -1;
+        Result? snapshot = null;
+        var sources = new List<Task>();
         long showAfter = Environment.TickCount64 + (manual ? 0 : _session.Policy.Delay);
         while (true)
         {
             var (line, cursor) = _reader.Buffer();
-            var pending = new List<Task>();
-            var result = _session.Query(line, cursor, cwd, manual, pending);
-            if (manual && initial)
+            // Freeze the ranked list for navigation. In particular, a short
+            // provider TTL must not clear rows while browsing a long result.
+            if (snapshot == null || sources.Any(task => task.IsCompleted))
             {
-                initial = false;
-                var custom = _session.RequestProviders(line, cursor, cwd);
-                if (custom.Length != 0)
+                sources.Clear();
+                var fresh = _session.Query(line, cursor, cwd, manual, sources);
+                if (manual && initial)
                 {
-                    var first = custom[0];
-                    providers = new(first.ReplacementStart, first.ReplacementLength, cursor, line[..first.ReplacementStart], custom);
+                    initial = false;
+                    var custom = _session.RequestProviders(line, cursor, cwd);
+                    if (custom.Length != 0)
+                    {
+                        var first = custom[0];
+                        providers = new(first.ReplacementStart, first.ReplacementLength, cursor, line[..first.ReplacementStart], custom);
+                    }
+                    try { native = NativeMatches.Get(line, cursor); }
+                    catch (RuntimeException e) { _session.LastError = e.Message; }
                 }
-                try { native = NativeMatches.Get(line, cursor); }
-                catch (RuntimeException e) { _session.LastError = e.Message; }
+                if (native != null) fresh = native.Merge(fresh, line, cursor);
+                if (providers != null) fresh = providers.Merge(fresh, line, cursor, custom: true);
+                snapshot = Presentation.Arrange(fresh, _renderer.Look.Style);
             }
-            if (native != null) result = native.Merge(result, line, cursor);
-            if (providers != null) result = providers.Merge(result, line, cursor, custom: true);
+            var result = snapshot;
+            var pending = new List<Task>(sources);
             if (result.Items.Length == 0 && pending.Count == 0) return;
             if (keep != null && Array.FindIndex(result.Items, c => c.InsertText == keep) is int index && index >= 0) selected = index;
             selected = Math.Clamp(selected, 0, Math.Max(0, result.Items.Length - 1));
@@ -97,12 +125,16 @@ public sealed class Editor
                 while (Environment.TickCount64 < showAfter && !_reader.KeyWaiting) Thread.Sleep(4);
                 if (!_reader.KeyWaiting)
                 {
-                    if (!surface.Show(result, selected, line.Length, pending.Count > 0)) return;
-                    if (surface.Pending is { } image) pending.Add(image);
+                    if (!surface.Show(result, selected, line.Length, pending, inspect)) return;
                     if (surface.Wait(pending) is { } mouse)
                     {
                         if (mouse.Event == "fallback") { surface.Fallback(); continue; }
                         if (mouse.Event == "dismiss" || _reader.Buffer() != (line, cursor)) return;
+                        if (inspect >= 0 && mouse.Event is "up" or "down")
+                        {
+                            inspect = Math.Clamp(inspect + (mouse.Event == "up" ? -1 : 1), 0, surface.MaxScroll);
+                            continue;
+                        }
                         selected = mouse.Event switch
                         {
                             "down" => Math.Min(selected + 1, result.Items.Length - 1),
@@ -125,24 +157,35 @@ public sealed class Editor
                 while (!ready.IsCompleted && !_reader.KeyWaiting) ready.Wait(10);
                 if (ready.IsCompleted) continue;
             }
-            var (raw, key, bound) = clicked ? (new object(), new ConsoleKeyInfo('\t', ConsoleKey.Tab, false, false, false), false) : _reader.Read();
+            var (raw, key, bound) = clicked ? (new object(), new ConsoleKeyInfo('\t', ConsoleKey.Tab, false, false, false), false) : _reader.Read(Automatic);
             surface.Reflow();
             if (_reader.Buffer() != (line, cursor)) { if (!clicked) _reader.Return(raw); return; }
             bool plain = key.Modifiers == 0;
-            if (plain && key.Key == ConsoleKey.Escape) return;
+            if (plain && key.Key == ConsoleKey.Escape && inspect < 0) return;
             if (result.Items.Length > 0 && plain)
             {
+                if (key.Key is ConsoleKey.F1 or ConsoleKey.Escape)
+                {
+                    inspect = inspect < 0 ? 0 : -1;
+                    keep = result.Items[selected].InsertText;
+                    continue;
+                }
                 int delta = key.Key switch { ConsoleKey.UpArrow => -1, ConsoleKey.DownArrow => 1,
                     ConsoleKey.PageUp => -8, ConsoleKey.PageDown => 8, _ => 0 };
                 if (delta != 0)
                 {
+                    if (inspect >= 0)
+                    {
+                        inspect = Math.Clamp(inspect + delta, 0, surface.MaxScroll);
+                        continue;
+                    }
                     selected = Math.Abs(delta) == 1 ? (selected + delta + result.Items.Length) % result.Items.Length :
                         Math.Clamp(selected + delta, 0, result.Items.Length - 1);
                     keep = result.Items[selected].InsertText;
                     moved = true;
                     continue;
                 }
-                if (key.Key == ConsoleKey.Tab || (key.Key == ConsoleKey.Enter && (manual || moved)))
+                if (key.Key == ConsoleKey.Tab || (key.Key == ConsoleKey.Enter && (manual || moved || inspect >= 0)))
                 {
                     surface.Clear();
                     var item = result.Items[selected];
@@ -159,14 +202,19 @@ public sealed class Editor
                         keep = null;
                         native = null;
                         providers = null;
+                        inspect = -1;
+                        snapshot = null;
                         continue;
                     }
                     return;
                 }
             }
-            surface.Clear();
             if (!bound && !char.IsControl(key.KeyChar) && (key.Modifiers & (ConsoleModifiers.Control | ConsoleModifiers.Alt)) == 0)
+            {
+                surface.BeforeInsert(cursor == line.Length);
                 _reader.Insert(key, null);
+                if (key.KeyChar == ' ') { native = null; providers = null; }
+            }
             else if (plain && key.Key == ConsoleKey.Backspace && cursor > 0 && result.Filter.Length > 0)
                 _reader.Backspace(key);
             else
@@ -176,6 +224,8 @@ public sealed class Editor
                 _reader.Return(raw);
                 return;
             }
+            inspect = -1;
+            snapshot = null;
             selected = 0;
             if (!manual) showAfter = Environment.TickCount64 + _session.Policy.Delay;
             moved = false;
@@ -204,7 +254,8 @@ internal sealed record NativeMatches(int Start, int Length, int Cursor, string H
             var path = kind == CompletionKind.File && local && FileValues.IsImage(Path.GetExtension(m.ToolTip)) ? m.ToolTip : null;
             return new CompletionItem(m.ListItemText, m.CompletionText, m.ToolTip, kind, "PowerShell", result.ReplacementIndex,
                 result.ReplacementLength, 0, Image: path, AppendSpace: kind != CompletionKind.Folder,
-                DirectoryPath: local && kind == CompletionKind.Folder ? m.ToolTip : null);
+                DirectoryPath: local && kind == CompletionKind.Folder ? m.ToolTip : null)
+            { LocalFile = local && kind == CompletionKind.File ? m.ToolTip : null };
         }).ToArray();
         return new(result.ReplacementIndex, result.ReplacementLength, cursor, line[..result.ReplacementIndex], items);
     }

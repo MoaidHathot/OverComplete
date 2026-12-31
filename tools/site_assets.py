@@ -18,7 +18,8 @@ MEDIA.mkdir(exist_ok=True)
 
 
 def gallery():
-    shutil.copyfile(ROOT / 'docs/native.png', MEDIA / 'native.png')
+    for name in ['native.png', 'clean.png']:
+        shutil.copyfile(ROOT / 'docs' / name, MEDIA / name)
     themes = []
     for t in json.loads((ROOT / 'src/OverComplete/Menu/themes.json').read_text(encoding='utf-8')):
         slug = t['name'].lower().replace(' ', '-')

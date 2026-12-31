@@ -9,6 +9,7 @@
     <Reference Include="OverShell.Core" HintPath="$(OverShellDir)/OverShell.Core.dll" Private="false" />
     <Reference Include="OverShell.Config" HintPath="$(OverShellDir)/OverShell.Config.dll" Private="false" />
     <Compile Include="../src/OverComplete/PopupWire.cs" Link="PopupWire.cs" />
+    <Compile Include="../src/OverComplete/Menu/Cells.cs" Link="Cells.cs" />
     <Using Include="System.IO" />
   </ItemGroup>
 </Project>

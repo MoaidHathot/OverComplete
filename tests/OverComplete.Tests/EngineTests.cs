@@ -11,6 +11,16 @@ public sealed class EngineTests
     [Fact]
     public void ShippedSpecsAreValid() => Assert.Empty(Specs.Errors);
 
+    [Fact]
+    public void OptionMetadataDescribesChoicesAndAliasesWithoutInsertingThem()
+    {
+        const string line = "dotnet run --conf";
+        var choice = Assert.Single(Query(line));
+        Assert.Contains("Debug, Release", choice.Detail);
+        Assert.Contains("-c", choice.Detail);
+        Assert.Equal("dotnet run --configuration", choice.Apply(line));
+    }
+
     [Theory]
     [InlineData("dnx OverShell -- --upg")]
     [InlineData("dnx --source $feed OverShell@0.10.0 --no-http-cache -- --upg")]

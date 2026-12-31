@@ -6,12 +6,15 @@ public sealed record CompletionItem(string Label, string InsertText, string Desc
     string Source, int ReplacementStart, int ReplacementLength, int Score, string Example = "", string? Image = null,
     bool Dangerous = false, bool AppendSpace = true, string Tag = "", string Detail = "", string? DirectoryPath = null)
 {
+    // Display metadata never changes the editor replacement or its offsets.
+    public string Group { get; init; } = "";
+    internal string? LocalFile { get; init; }
     public string Apply(string input) => string.Concat(input.AsSpan(0, ReplacementStart), InsertText, input.AsSpan(ReplacementStart + ReplacementLength));
 }
 
 internal sealed record Candidate(string Value, string Description, CompletionKind Kind, string Example = "",
     int Priority = 0, string? Image = null, bool Dangerous = false, bool AppendSpace = true, string? Label = null,
-    string Tag = "", string Detail = "", string? DirectoryPath = null);
+    string Tag = "", string Detail = "", string? DirectoryPath = null, string? LocalFile = null, string Group = "");
 
 internal static class Ranking
 {

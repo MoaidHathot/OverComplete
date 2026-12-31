@@ -26,6 +26,8 @@ try {
     Check (!(Get-OverCompleteStatus).Enabled -and (Get-OverCompleteStatus).Bindings.Count -eq 1) 'Changing a theme resumed a paused session'
     $preview = Show-OverCompleteTheme 'Matcha' -Style Minimal -Preview -Width 60
     Check ($preview -and (Get-OverCompleteStatus).Theme -eq 'Miami Vice') 'Preview modified saved state'
+    $clean = (Show-OverCompleteTheme Midnight -Style Clean -Preview -Sample Make) -join "`n"
+    Check ($clean.Contains('DEVELOPMENT') -and $clean.Contains('RELEASE') -and !$clean.Contains('▀')) 'Clean theme preview failed'
     $base = Join-Path $root 'mytheme.json'
     [IO.File]::WriteAllText($base, '{"name":"My theme","extends":"Aurora","art":"Orbit"}')
     $null = Import-OverCompleteTheme $base -Apply
@@ -69,9 +71,10 @@ try {
     Check ((Find-OverCompleteTool -IndexOnly -Prefix 'kube') -contains 'kubectl') 'Missing registry completion'
     Check ((Get-OverCompletion 'gd sta')[0].InsertText -eq 'status') 'Alias was not expanded'
     Check (!(Get-OverCompletion 'docker ')) 'Disabled command returned suggestions'
-    Register-OverCompleteProvider -Command visit -Provider { param($c) @{ Value='New York'; Description=$c.Command }; "Never`ninsert" }
+    Register-OverCompleteProvider -Command visit -Provider { param($c) @{ Value='New York'; Description=$c.Command; Group='Places' }; "Never`ninsert" }
     $places = @(Get-OverCompletion 'visit N')
     Check ($places.Count -eq 1 -and $places[0].InsertText -eq "'New York'" -and $places[0].Description -eq 'visit') 'Script provider escaping or context failed'
+    Check ($places[0].Group -eq 'Places') 'Lost the provider section'
     Unregister-OverCompleteProvider visit
     Check (!(Get-OverCompletion 'visit N')) 'A removed provider still supplied results'
     $example = "$PSScriptRoot/../examples/bin/Release/net8.0/Provider.dll"

@@ -14,13 +14,14 @@ from winpty import PtyProcess
 
 ROOT = Path(__file__).resolve().parents[1]
 DOWN, UP, PAUSE, ESC = '\x1b[B', '\x1b[A', '\x1b[18~', '\x1b'
+F1, PAGE_DOWN = '\x1bOP', '\x1b[6~'
 # ConPTY's Win32 input protocol identifies VK_SPACE directly. Sending a NUL
 # instead depends on how the active keyboard layout produces the @ symbol.
 CTRL_SPACE = '\x1b[32;57;0;1;8;1_\x1b[32;57;0;0;0;1_'
 
 
 class Terminal:
-    def __init__(self, home, inbox=False, width=112, height=22, demo=False):
+    def __init__(self, home, inbox=False, width=112, height=22, demo=False, cwd=ROOT):
         env = os.environ.copy()
         for name in ('OVERSHELL_TAB_ID', 'OVERSHELL_BLOCK_ID', 'OVERSHELL_ENDPOINT', 'OVERSHELL_TOKEN'):
             env.pop(name, None)
@@ -70,7 +71,7 @@ class Terminal:
         self.stream = pyte.Stream(self.screen)
         self.received = ''
         self.child = PtyProcess.spawn('pwsh ' + args + '-NoLogo -NoProfile -EncodedCommand ' + encoded,
-                                      dimensions=(height, width), env=env, cwd=str(ROOT))
+                                      dimensions=(height, width), env=env, cwd=str(cwd))
         self.reader = threading.Thread(target=self.read, daemon=True)
         self.reader.start()
         self.wait(self.prompt, timeout=12)
@@ -122,7 +123,93 @@ class Terminal:
         self.reader.join(timeout=1)
 
 
+def selection_tests(inbox):
+    with tempfile.TemporaryDirectory(prefix='oc-projects-') as home:
+        root = Path(home)
+        parent = Path('src/Features/Operations and Reporting/BackOfficeHost')
+        (root / parent).mkdir(parents=True)
+        (root / 'src/.git').mkdir()
+        (root / 'src/.git/HEAD').write_text('ref: refs/heads/topic/metadata\n')
+        (root / 'src/package.json').write_text('{}')
+        projects = [parent / f'Northwind.Reporting.Pipeline.Worker{i:02}.csproj' for i in range(14)]
+        for i, project in enumerate(projects):
+            (root / project).write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>'
+                                        f'<TargetFramework>net10.0</TargetFramework><Description>Queue {i:02}</Description>'
+                                        '</PropertyGroup></Project>')
+        (root / 'specs').mkdir()
+        (root / 'specs/wrap.json').write_text(json.dumps({'name': 'wrapdemo', 'commands': {
+            'n' * 110: {'about': 'Keep typing across the wrap'}}}))
+        term = Terminal(home, inbox, width=114, height=24, cwd=home)
+        try:
+            term.key('dotnet run --project src')
+            term.wait('net10.0')
+            term.wait('Worker00.csproj')
+            assert '▀' not in term.snapshot(), 'Decorative art replaced project details'
+            term.key(DOWN)
+            term.wait('Queue 01')
+            # Change the source, then navigate after its 1.5 s cache expires.
+            # An open list must retain its indices until the user edits the line.
+            (root / projects[-1]).unlink()
+            time.sleep(1.65)
+            term.key(PAGE_DOWN)
+            term.wait('10 / 14')
+            assert 'Worker00.csproj' in term.snapshot(), 'Viewport moved before the selection reached the edge'
+            term.key(DOWN * 3)
+            term.wait('13 / 14')
+            term.wait('Queue 12')
+            term.key(F1)
+            term.wait('PROJECT  /  DETAILS')
+            term.wait(str(projects[12]))
+            term.key(ESC)
+            term.wait('13 / 14')
+            term.key('\t')
+            inserted = f"test> dotnet run --project '{projects[12]}'"
+            term.until(lambda: inserted in term.snapshot().replace('\n', '') and 'OverComplete  /' not in term.snapshot(),
+                       'Tab did not insert the complete quoted project')
+            term.cancel()
+            term.key('wrapdemo ' + 'n' * 97)
+            term.wait('Keep typing across the wrap')
+            term.key('nnnn')
+            term.wait('test> wrapdemo ' + 'n' * 99)
+            term.key(ESC + 'xy')
+            term.until(lambda: term.snapshot().endswith('nnxy') and '─' not in term.snapshot(), 'Stale menu after input wrapped')
+            term.cancel()
+            term.key('dotnet build --output src')
+            term.wait('topic/metadata')
+            term.wait('Features/')
+            term.wait('package.json')
+            print('PASS: full paths, cache expiry, stable viewport, F1, quoted insertion, wrapped input and repository details')
+        finally:
+            term.close()
+
+        (root / 'appearance.json').write_text(json.dumps({'theme': 'Midnight', 'style': 'Clean'}))
+        (root / 'Makefile').write_text('##@ Development\ndev: ## Start the stack\ndev-down: ## Stop the stack\nlint: ## Run linters\n'
+                                       '##@ Tests\ntest: ## Unit tests ' + 'x' * 700 + ' end-marker\ntest-e2e: ## Run end-to-end tests\n'
+                                       '##@ Release\ndeploy: ## Ship it\nbuild: ## Build the image\n')
+        term = Terminal(home, inbox, width=68, height=18, cwd=home)
+        try:
+            term.key('make ')
+            term.wait('1/7')
+            for text in ['DEVELOPMENT', 'TESTS', 'RELEASE', 'Start the stack', 'Stop the stack']:
+                assert text in term.snapshot(), term.snapshot()
+            term.key(DOWN * 3)
+            term.wait('4/7')
+            term.key(F1)
+            term.wait('SCRIPT  /  DETAILS')
+            assert 'end-marker' not in term.snapshot(), 'Expected multiple pages of details'
+            term.key(PAGE_DOWN)
+            term.wait('end-marker')
+            term.key(ESC)
+            term.wait('4/7')
+            term.key('\t')
+            term.wait('test> make test ', '4/7')
+            print('PASS: Clean groups, scrolling long documentation and selection across headings')
+        finally:
+            term.close()
+
+
 def main():
+    selection_tests('--inbox' in sys.argv)
     with tempfile.TemporaryDirectory(prefix='overcomplete-') as home:
         term = Terminal(home, inbox='--inbox' in sys.argv)
         try:
@@ -163,7 +250,7 @@ def main():
             term.key('fixture or')
             term.wait('▀▀▀▀')
             term.until(lambda: any(cell.fg == 'ff0000' for line in list(term.screen.buffer.values())
-                                   for cell in list(line.values())), 'Artwork did not give way to the real thumbnail')
+                                   for cell in list(line.values())), 'Expected the selected command’s real thumbnail')
             term.key('\r')  # Unselected Enter must submit the original text.
             if '--inbox' not in sys.argv:
                 term.wait('Submitted=[or]', 'OverComplete  /')

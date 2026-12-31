@@ -45,6 +45,7 @@ internal sealed class Sources(bool carapace, string? packagesPath = null) : IDis
             "versions" => request.Prefix.Split('@')[0],
             "external" => string.Join('\0', [request.Tool, .. request.Arguments, request.Prefix]),
             "folders" or "files" => FileValues.DirectoryPrefix(request.Prefix),
+            "make-targets" => string.Join('\0', request.Arguments),
             "branches" or "tags" or "remotes" => GitDirectory(request.Arguments),
             _ when provider.StartsWith("files:", StringComparison.Ordinal) => FileValues.DirectoryPrefix(request.Prefix),
             _ => ""
@@ -92,6 +93,7 @@ internal sealed class Sources(bool carapace, string? packagesPath = null) : IDis
                     case "projects": return FileValues.Projects(dir, token);
                     case "folders": case "files": return FileValues.Files(dir, prefix, key.Provider == "folders", "*", token);
                     case "scripts": case "dependencies": return FileValues.Scripts(dir, key.Provider);
+                    case "make-targets": return MakeTargets.Read(dir, request.Arguments, token);
                     case "branches": case "tags": case "remotes":
                         var refs = key.Provider switch { "tags" => "refs/tags", "remotes" => "refs/remotes", _ => "refs/heads" };
                         if (prefix.Length > 0) dir = Path.GetFullPath(prefix, dir);

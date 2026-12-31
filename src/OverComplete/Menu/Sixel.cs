@@ -4,7 +4,7 @@ namespace OverComplete.Menu;
 
 // Windows Terminal and OverShell use 10x20 logical pixels per sixel cell.
 // The caller places the raster last so that drawing text cannot erase it.
-internal sealed record Sixel(int Column, int Row, string Data)
+internal sealed record Sixel(int Column, int Row, int Rows, string Data)
 {
     public static string Encode(Thumbnail image)
     {

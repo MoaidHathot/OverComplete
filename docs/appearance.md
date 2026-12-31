@@ -7,7 +7,7 @@ Show-OverCompleteTheme
 
 ![Interactive theme browser](studio.png)
 
-The picker uses the completion renderer with four local examples. It never runs the displayed commands. A wide terminal shows a scrollable palette list alongside the live example. A narrow pane gives the preview the full width.
+The picker uses the completion renderer with six local examples. It never runs the displayed commands. A wide terminal shows a scrollable palette list alongside the live example. A narrow pane gives the preview the full width.
 
 | Key | Action |
 |---|---|
@@ -15,16 +15,27 @@ The picker uses the completion renderer with four local examples. It never runs 
 | ← → | Switch layout |
 | I | Cycle Unicode, Minimal, NerdFont and Brand glyphs |
 | D | Switch between Comfortable and Compact density |
-| Space | Switch between Git, OverShell options, npm and a single package |
+| Space | Switch between Git, OverShell options, npm, a package, Makefile tasks and .NET projects |
 | Tab | Move the selected preview row |
 | Enter | Apply and save, or just apply when started with `-SessionOnly` |
 | Esc | Return to the previous appearance |
 
-## Four layouts, 24 palettes
+## Five layouts, 24 palettes
+
+**Clean** uses the terminal's own background for unselected rows, a single selection highlight, aligned descriptions and a small result counter. Headings group related entries without taking up selection numbers. Tasks such as start, stop, lint, test, build and deploy have distinct icons. Use `-Icons Unicode` with a standard font, or `-Icons NerdFont` for a patched font.
+
+```powershell
+Show-OverCompleteTheme Midnight -Style Clean -Sample Make -Preview
+Set-OverCompleteTheme Midnight -Style Clean -Icons Unicode
+```
+
+![A borderless list using the local Makefile's section names and descriptions](clean.png)
+
+In any live layout, **F1** expands the selected entry, including its full label, metadata, description and example when available. Use **↑↓** or **PgUp / PgDn** to read more, **Esc** to return, or **Tab** to insert. Folder and project information loads in the background, including with `-NoMedia`.
 
 **Luxe** pairs a soft selection gradient and keyboard hints with the selected command's documentation. Wide cards can show the latest branch commit, version and author of a cached .NET package, an image, directory contents, or container information. Previews are bounded and folder inspection only runs for the selected entry.
 
-![Miami Vice with a coastal sunset](miami-vice.png)
+![Luxe showing the selected project path, target framework, SDK, package and project counts](projects.png)
 
 **Neon** uses a bright selection, line numbers and heavier framing. **Minimal** keeps a borderless list of descriptions. **Compact** fits a shorter menu in small splits. `-Density Compact` also reduces the height of other layouts.
 
@@ -35,12 +46,13 @@ Get-OverCompleteTheme
 Set-OverCompleteTheme Afterparty -Style Luxe -Density Comfortable -Icons Unicode
 Set-OverCompleteTheme 'Tokyo Nights' -Style Neon -SessionOnly
 Show-OverCompleteTheme Supernova -Preview -Sample Git
+Show-OverCompleteTheme Afterparty -Preview -Sample Projects
 Show-OverCompleteTheme Sakura -Preview -Style Compact -Width 55
 ```
 
 ![Supernova's orbital illustration](supernova.png)
 
-The four original scenes are rendered from each palette: Skyline, Peaks, Orbit and Coast. Local thumbnails take precedence. Portable rendering uses two color samples per cell; Sixel uses 10 × 20 logical pixels per cell. `-Icons NerdFont` needs a patched font. `Brand` uses tool-specific marks and colors with Unicode fallbacks.
+Theme Studio and the gallery demonstrate palettes with four scenes: Skyline, Peaks, Orbit and Coast. Live menus reserve image space for local thumbnails, package icons and images attached to the selected spec entry. Portable rendering uses two color samples per cell; Sixel uses 10 × 20 logical pixels per cell. `Brand` uses tool-specific marks and colors with Unicode fallbacks.
 
 ![Daylight palette Matcha](matcha.png)
 

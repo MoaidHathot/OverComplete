@@ -1,0 +1,12 @@
+{
+  "name": "make",
+  "about": "Build targets from the current Makefile",
+  "args": [{ "name": "target", "values": "make-targets", "many": true }],
+  "options": {
+    "--dry-run, -n": { "about": "Show recipes without normally executing them" },
+    "--jobs, -j": { "about": "Set the number of parallel jobs", "args": [{ "name": "count" }] },
+    "--directory, -C": { "about": "Change directory before reading the makefile", "args": [{ "name": "directory", "values": "folders" }] },
+    "--file, -f": { "about": "Use another makefile", "args": [{ "name": "file", "values": "files" }] },
+    "--help, -h": { "about": "Show command help" }
+  }
+}

@@ -5,10 +5,13 @@ using System.Text.Json;
 // assemblies goes across the boundary. Only the editor can supply insert text.
 namespace OverComplete.Wire;
 
-internal sealed record Row(string Label, string Kind, string Tag, int Color, bool Dangerous);
+internal sealed record Row(string Label, string Kind, string Tag, int Color, bool Dangerous,
+    string Group = "", string Glyph = "", string Summary = "");
 internal sealed record Frame(int Revision, int Left, int Top, int Columns, int Rows, int Selected,
     string Context, string Description, string Detail, string Example, Row[] Items,
-    int Panel, int Text, int Accent, int Secondary, int ImageWidth, int ImageHeight, byte[]? Pixels);
+    int Panel, int Text, int Accent, int Secondary, int ImageWidth, int ImageHeight, byte[]? Pixels,
+    bool Clean = false, int First = 0, int Total = 0, string FullLabel = "", int Inspect = -1, int GroupSlots = 0,
+    bool HasPaths = false, int LabelColumns = 0);
 internal sealed record Space(string Name, int Tabs, bool Connected, string? Label = null);
 internal sealed record Reply(int Revision, string Event, int Index = -1, Space[]? Spaces = null);
 

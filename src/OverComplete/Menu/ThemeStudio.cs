@@ -37,21 +37,33 @@ public static class ThemeStudio
         new("npm run", "", new[] { "dev", "build", "preview", "lint", "test", "test:watch", "docs", "format", "storybook", "release" }
             .Select((name, i) => Sample(name, new[] { "vite --host localhost", "tsc -b && vite build", "vite preview --port 4173", "eslint src", "vitest run", "vitest", "vitepress dev", "prettier --write src", "storybook dev", "npm publish" }[i],
                 detail: "package.json", example: "npm run " + name, kind: CompletionKind.Script, danger: name == "release")).ToArray()),
-        new("dnx", "OverSh", [Sample("OverShell", "Programmable terminal and local multiplexer for Windows", "0.18.0", "Moaid Hathot", "dnx OverShell -- --demo", CompletionKind.Package)])
+        new("dnx", "OverSh", [Sample("OverShell", "Programmable terminal and local multiplexer for Windows", "0.18.0", "Moaid Hathot", "dnx OverShell -- --demo", CompletionKind.Package)]),
+        new("make", "", [
+            Sample("dev", "Start the stack with hot reload", kind: CompletionKind.Script),
+            Sample("dev-down", "Stop the stack", kind: CompletionKind.Script),
+            Sample("lint", "Run the linters", kind: CompletionKind.Script),
+            Sample("test", "Run the unit tests", kind: CompletionKind.Script),
+            Sample("test-e2e", "Run end-to-end tests", kind: CompletionKind.Script),
+            Sample("deploy", "Deploy to production", kind: CompletionKind.Script),
+            Sample("build", "Build the production image", kind: CompletionKind.Script)
+        ]),
+        new("dotnet run", "src", new[] { "Gateway", "Inventory", "Orders", "Reporting", "Shipping" }
+            .Select(n => Sample($@"src\Northwind.Commerce\Services\{n}\Northwind.Commerce.{n}.Api.csproj", "3 project references · 5 packages",
+                detail: "net10.0 · Exe · Microsoft.NET.Sdk.Web", kind: CompletionKind.Project)).ToArray())
     ];
 
-    private static readonly string[] Prompts = ["git switch ", "dnx OverShell -- --up", "npm run ", "dnx OverSh"];
-    private static readonly int[] Initial = [2, 0, 2, 0];
+    private static readonly string[] Prompts = ["git switch ", "dnx OverShell -- --up", "npm run ", "dnx OverSh", "make ", "dotnet run --project src"];
+    private static readonly int[] Initial = [2, 0, 2, 0, 0, 2];
 
     public static string[] Preview(Appearance appearance, int sample, int width, bool media, string toggle, bool sixel = false)
     {
-        var renderer = new Renderer(appearance, media, sixel);
+        var renderer = new Renderer(appearance, media, sixel, showcase: true);
         return Render(renderer, sample, Initial[sample], Math.Clamp(width, 28, renderer.PreferredWidth), renderer.PreferredHeight, toggle);
     }
 
     private static string[] Render(Renderer renderer, int sample, int selected, int width, int height, string toggle)
     {
-        var rows = renderer.Draw(Examples[sample], selected, width, height, toggle, false);
+        var rows = renderer.Draw(Presentation.Arrange(Examples[sample], renderer.Look.Style), selected, width, height, toggle, false);
         // The cursor is just past the last cell of the menu. Use relative moves
         // so this works both in the studio's inset panel and a standalone preview.
         if (renderer.Graphic is { } image)
@@ -127,7 +139,7 @@ public static class ThemeStudio
         var t = current.Theme;
         int rail = width >= 104 ? 28 : 0;
         int body = height - 4, available = width - rail;
-        var renderer = new Renderer(current, media, sixel);
+        var renderer = new Renderer(current, media, sixel, showcase: true);
         int panelWidth = Math.Min(renderer.PreferredWidth, available - 4);
         bool caption = body >= 11;
         var items = Render(renderer, sample, selected, panelWidth, body - (caption ? 4 : 1), toggle);

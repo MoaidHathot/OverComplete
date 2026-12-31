@@ -22,7 +22,7 @@ try {
     [IO.Compression.ZipFile]::ExtractToDirectory($pkg, "$folder/gallery")
     foreach ($sub in 'zip/OverComplete','gallery') {
         $target = Join-Path $folder $sub
-        foreach ($file in 'lib/OverComplete.dll','lib/StbImageSharp.dll','OverComplete.psm1','Options.ps1','Setup.ps1','Providers.ps1','figxit-index.json') {
+        foreach ($file in 'lib/OverComplete.dll','lib/StbImageSharp.dll','OverComplete.psm1','Options.ps1','Setup.ps1','Providers.ps1','figxit-index.json','specs/make.json') {
             if ((Get-FileHash -LiteralPath "$target/$file").Hash -ne (Get-FileHash -LiteralPath "$folder/zip/OverComplete/$file").Hash) { throw "Packaging difference: $file" }
         }
         $env:OC_TEST_MODULE = "$target/OverComplete.psd1"

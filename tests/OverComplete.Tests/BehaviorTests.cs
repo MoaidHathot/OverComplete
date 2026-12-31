@@ -39,12 +39,13 @@ public sealed class BehaviorTests
         session.Providers.Register("visit", new Regions(), false);
         const string line = "dotnet dnx visit@1.1 -- --region W";
         var match = Assert.Single(session.Complete(line, line.Length, ""));
+        Assert.Equal("Regions", match.Group);
         Assert.Equal(line[..^1] + "'West Coast'", match.Apply(line));
     }
 
     private sealed class Regions : ICompletionProvider
     {
-        public IEnumerable<Suggestion> Complete(ProviderContext context) => context.Arguments is ["--region"] ? [new("West Coast")] : [];
+        public IEnumerable<Suggestion> Complete(ProviderContext context) => context.Arguments is ["--region"] ? [new("West Coast") { Group = "Regions" }] : [];
     }
 
     [Fact]

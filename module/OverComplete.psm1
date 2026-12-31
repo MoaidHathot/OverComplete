@@ -60,7 +60,7 @@ function Set-OverCompleteTheme {
     param(
         [ArgumentCompleter({param($cmd,$param,$word) OverComplete\Get-OverCompleteTheme -Name $word -Completion})]
         [Alias('Theme')][Parameter(Position=0, ValueFromPipelineByPropertyName)][string]$Name = $script:Settings.Theme,
-        [ValidateSet('Luxe','Neon','Minimal','Compact')][string]$Style = $script:Settings.Style,
+        [ValidateSet('Luxe','Neon','Minimal','Compact','Clean')][string]$Style = $script:Settings.Style,
         [ValidateSet('Unicode','Minimal','NerdFont','Brand')][string]$Icons = $script:Settings.Icons,
         [ValidateSet('Comfortable','Compact')][string]$Density = $script:Settings.Density,
         [switch]$SessionOnly
@@ -101,14 +101,14 @@ function Show-OverCompleteTheme {
     param(
         [ArgumentCompleter({param($cmd,$param,$word) OverComplete\Get-OverCompleteTheme -Name $word -Completion})]
         [Alias('Theme')][Parameter(Position=0)][string]$Name = $script:Settings.Theme,
-        [ValidateSet('Luxe','Neon','Minimal','Compact')][string]$Style = $script:Settings.Style,
+        [ValidateSet('Luxe','Neon','Minimal','Compact','Clean')][string]$Style = $script:Settings.Style,
         [ValidateSet('Unicode','Minimal','NerdFont','Brand')][string]$Icons = $script:Settings.Icons,
         [ValidateSet('Comfortable','Compact')][string]$Density = $script:Settings.Density,
-        [ValidateSet('Git','OverShell','Npm','Package')][string]$Sample = 'Git',
+        [ValidateSet('Git','OverShell','Npm','Package','Make','Projects')][string]$Sample = 'Git',
         [switch]$Preview, [ValidateRange(28,240)][int]$Width = 104, [switch]$SessionOnly
     )
     $appearance = $script:Themes.Configure($Name, $Style, $Icons, $Density)
-    $index = @{ Git = 0; OverShell = 1; Npm = 2; Package = 3 }[$Sample]
+    $index = @{ Git = 0; OverShell = 1; Npm = 2; Package = 3; Make = 4; Projects = 5 }[$Sample]
     if ($Preview) {
         if (!$PSBoundParameters.ContainsKey('Width') -and ![Console]::IsOutputRedirected) { $Width = [Math]::Max(28, [Console]::WindowWidth - 2) }
         $lines = [OverComplete.Menu.ThemeStudio]::Preview($appearance, $index, $Width, !$script:Settings.NoMedia, $script:Settings.ToggleKey, $script:Settings.Sixel)
@@ -173,7 +173,7 @@ function Enable-OverComplete {
     [CmdletBinding()]
     param(
         [ArgumentCompleter({param($cmd,$param,$word) OverComplete\Get-OverCompleteTheme -Name $word -Completion})][string]$Theme,
-        [ValidateSet('Luxe','Neon','Minimal','Compact')][string]$Style,
+        [ValidateSet('Luxe','Neon','Minimal','Compact','Clean')][string]$Style,
         [ValidateSet('Unicode','Minimal','NerdFont','Brand')][string]$Icons,
         [ValidateSet('Comfortable','Compact')][string]$Density,
         [ValidatePattern('^(?i:(?:Ctrl\+|Alt\+|Shift\+)+[\w/]+|F(?:[1-9]|1[0-9]|2[0-4]))$')][string]$ToggleKey,

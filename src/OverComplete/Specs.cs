@@ -10,6 +10,7 @@ internal sealed record Spec(string[] Names, string About, string Example, Argume
     bool Dangerous, int Priority, string? Image)
 {
     public string Name => Names[0];
+    public string Group { get; init; } = "";
     public bool Matches(string name) => Names.Contains(name, StringComparer.Ordinal);
 
     // Help output normally knows flag names but not e.g. that checkout takes
@@ -36,6 +37,7 @@ internal sealed record Spec(string[] Names, string About, string Example, Argume
             Names = Names.Union(extra.Names).ToArray(),
             About = extra.About.Length == 0 ? About : extra.About,
             Example = extra.Example.Length == 0 ? Example : extra.Example,
+            Group = extra.Group.Length == 0 ? Group : extra.Group,
             Priority = extra.Priority == 0 ? Priority : extra.Priority,
             Args = extra.Args.Length == 0 || Args.Length > 0 && extra.Args.All(a => a.Choices.Length + a.Values.Length == 0) ? Args : extra.Args,
             Image = extra.Image ?? Image, Dangerous = Dangerous || extra.Dangerous,
@@ -161,7 +163,8 @@ public sealed class Catalog
         string? path = Regex.IsMatch(image, @"\A[\w.-]+\.(png|jpe?g|gif|bmp)\z", RegexOptions.IgnoreCase) ? Path.Combine(directory, image) : null;
         int rank = element.TryGetProperty("priority", out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetInt32(out int i) ? Math.Clamp(i, -100, 100) : 0;
         return new(names, Text(element, "about"), Text(element, "example"), args, Children("commands"), Children("options"),
-            Flag(element, "repeat"), Flag(element, "inherited"), Flag(element, "equals"), Flag(element, "danger"), rank, path);
+            Flag(element, "repeat"), Flag(element, "inherited"), Flag(element, "equals"), Flag(element, "danger"), rank, path)
+        { Group = Text(element, "group") };
     }
 
     private static IEnumerable<JsonElement> Array(JsonElement el, string name)
